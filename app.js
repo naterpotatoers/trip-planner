@@ -17,6 +17,7 @@ const dur = h => { const m = Math.round(h * 60), H = Math.floor(m / 60), M = m %
 const slot = h => h < 11 ? 'Morning' : h < 14 ? 'Midday' : h < 17.5 ? 'Afternoon' : 'Evening';
 const D0 = new Date(TRIP.startDate[0], TRIP.startDate[1] - 1, TRIP.startDate[2]);
 const dateOf = i => new Date(D0.getFullYear(), D0.getMonth(), D0.getDate() + i);
+const closedOn = (x, i) => !!(x.closed && x.closed.includes(dateOf(i).getDay()));
 const iso = d => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
 const fromIso = s => new Date(+s.slice(0, 4), +s.slice(5, 7) - 1, +s.slice(8));
 const dayName = d => d.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
@@ -302,9 +303,10 @@ function renderDays() {
 
 function nearbyFood(i) {
   const d = S.days[i], hubs = dayHubs(i), pts = d.stops.map(s => CAT[s.k] && CAT[s.k].ll).filter(Boolean);
-  const near = FOOD.filter(f => f.ll && hubs.has(f.a) && pts.length).map(f => ({ ...f, walk: Math.min(...pts.map(p => walkMin(p, f.ll))) })).filter(f => f.walk <= 30).sort((a, b) => a.walk - b.walk);
+  const open = FOOD.filter(f => f.ll && !closedOn(f, i));
+  const near = open.filter(f => hubs.has(f.a) && pts.length).map(f => ({ ...f, walk: Math.min(...pts.map(p => walkMin(p, f.ll))) })).filter(f => f.walk <= 30).sort((a, b) => a.walk - b.walk);
   const home = AIR.has(d.sleep) ? fromHub(i) : d.sleep;
-  return near.length ? near.slice(0, 4) : FOOD.filter(f => f.ll && f.a === home).slice(0, 4);
+  return near.length ? near.slice(0, 4) : open.filter(f => f.a === home).slice(0, 4);
 }
 function couldAdd(i) {
   const hubs = dayHubs(i);
@@ -396,7 +398,7 @@ const FOOD_TYPES = [['all', 'All'], ['noodles', 'Ramen & noodles'], ['seafood', 
 const FOOD_FLAGS = [['group', 'Seats 4+', f => f.seats >= 4], ['walkin', 'No reservation needed', f => /^walk/i.test(f.book || '')]];
 function nearestStop(f) {
   let best = null;
-  if (f.ll) S.days.forEach((d, i) => d.stops.forEach(s => { const c = CAT[s.k]; if (c && c.ll && s.a === f.a) { const w = walkMin(c.ll, f.ll); if (!best || w < best.walk) best = { i, s, walk: w }; } }));
+  if (f.ll) S.days.forEach((d, i) => !closedOn(f, i) && d.stops.forEach(s => { const c = CAT[s.k]; if (c && c.ll && s.a === f.a) { const w = walkMin(c.ll, f.ll); if (!best || w < best.walk) best = { i, s, walk: w }; } }));
   return best && best.walk <= 30 ? best : null;
 }
 function renderFood() {
