@@ -6,236 +6,61 @@
 <title>Trip planner</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Zen+Kaku+Gothic+New:wght@400;500;700;900&display=swap" rel="stylesheet">
-<style>
-:root{color-scheme:light dark;--bg:light-dark(#fbfaf6,#121417);--card:light-dark(#ffffff,#1b1e22);--ink:light-dark(#17191c,#eceae4);--mute:light-dark(#5d6168,#a3a7ad);--line:light-dark(#e4e1d8,#2c3036);--red:light-dark(#c4553f,#e8907c);--ind:light-dark(#4d62a3,#9db0ee);--sea:light-dark(#cfe2ea,#14262f);--land:light-dark(#f4efe2,#232a2e);--coast:light-dark(#b8ad94,#3b4a50);--ok:light-dark(#2f6f4f,#7fcca2);--warn:light-dark(#a86400,#f2b65c);--new:light-dark(#eef1fb,#1c2233);--bad:light-dark(#c0271a,#ff7a6b)}
-:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
-*{box-sizing:border-box;min-width:0}
-html,body{margin:0}
-body{background:var(--bg);color:var(--ink);font:16px/1.5 "Zen Kaku Gothic New",system-ui,sans-serif;overflow-x:clip}
-button,select,input{font:inherit;color:inherit}
-button,select{min-height:40px;border-radius:8px;border:1px solid var(--line);background:var(--card);padding:6px 12px;cursor:pointer}
-input{min-height:40px;border-radius:8px;border:1px solid var(--line);background:var(--card);padding:6px 10px;font-size:16px}
-:focus-visible{outline:3px solid var(--ind);outline-offset:2px}
-.tag{display:inline-block;font-size:13px;padding:1px 8px;border-radius:99px;border:1px solid var(--line);color:var(--mute);white-space:nowrap}
-body:not(.edit) .s .ctl,body:not(.edit) .addrow,body:not(.edit) .dh label,body:not(.edit) .custom,body:not(.edit) #undo,body:not(.edit) #reset{display:none!important}
-#edit[aria-pressed=true]{background:var(--red)!important;color:#fff!important}
-@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
-</style>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+<link rel="stylesheet" href="styles.css">
 </head>
 <body>
 
-<style>
-header{background:light-dark(#f8e6e3,#2a2124);color:var(--ink);padding:22px max(4vw,16px) 18px}
-header h1{font-size:clamp(32px,5vw,48px);line-height:1.05;margin:0 0 6px;font-weight:900}
-header p{margin:0;max-width:70ch;opacity:.95}
-.bar{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px;align-items:center}
-.bar button{background:var(--card);color:var(--ink);border:1px solid var(--line);font-weight:500}
-.s .nm a{color:var(--ind)}
-.bar .sum{display:flex;flex-wrap:wrap;gap:6px 18px;margin-right:auto;font-size:15px}
-.bar .sum b{font-size:20px;margin-right:4px}
-</style>
 <header>
-  <h1>Trip planner</h1>
-  <p id="intro"></p>
-  <div class="bar">
-    <div class="sum" id="sum"></div>
-    <select id="tripPick" hidden aria-label="Switch trip"></select>
-    <button id="edit" type="button" aria-pressed="false">Edit plan</button>
-    <button id="undo" type="button">Undo</button>
-    <button id="copy" type="button">Copy plan</button>
-    <button id="reset" type="button">Reset</button>
-  </div>
-  <textarea id="out" hidden rows="8" style="width:100%;margin-top:10px;border-radius:8px;border:0;padding:10px;font:14px/1.4 system-ui;color:#17191c" aria-label="Plan text"></textarea>
+  <h1 id="title">Trip planner</h1>
+  <select id="tripPick" hidden aria-label="Switch trip"></select>
+  <button id="undo" type="button" data-act="undo" hidden>Undo</button>
 </header>
+<nav class="tabs" aria-label="Sections">
+  <a href="#overview">Overview</a><a href="#days">Days</a><a href="#ideas">Ideas</a><a href="#food">Food</a><a href="#prep">Prep</a>
+</nav>
 
-<style>
-main{display:grid;grid-template-columns:minmax(0,1fr);gap:20px;padding:20px max(4vw,16px) 40px;max-width:1300px;margin:0 auto}
-@media(min-width:960px){main{grid-template-columns:minmax(0,5fr) minmax(0,6fr)}.side{position:sticky;top:12px;align-self:start;max-height:calc(100vh - 24px);overflow:auto}}
-.map{background:var(--sea);border-radius:14px;overflow:hidden;border:1px solid var(--line)}
-.map svg{display:block;width:100%;height:auto}
-.map .land{fill:var(--land);stroke:var(--coast);stroke-width:.6}
-.key{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:13px;color:var(--mute);margin:8px 2px 0}
-.key i{display:inline-block;width:18px;height:0;border-top:3px solid var(--red);vertical-align:middle;margin-right:5px}
-.key i.d{border-top:2px dashed var(--ind)}
-h2{font-size:22px;margin:22px 0 8px;line-height:1.2}
-.panel{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px}
-.dl{list-style:none;margin:0;padding:0}
-.dl li{display:grid;grid-template-columns:8.5em minmax(0,1fr);gap:10px;padding:8px 0;border-top:1px solid var(--line);font-size:15px}
-.dl li:first-child{border-top:0}
-.dl b{color:var(--red)}
-.bank{display:grid;gap:8px}
-.bi{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;padding:8px 0;border-top:1px solid var(--line)}
-.bi:first-child{border-top:0}
-.bi .nm{flex:1 1 14em;font-weight:500}
-.bh{font-size:17px;margin:14px 0 2px;color:var(--red)}.bh:first-child{margin-top:0}
-.bi .nm a{color:var(--ind)}
-.bi{cursor:pointer;padding:6px 8px;margin-inline:-8px;border-radius:8px}.bi:hover,.bi.on{background:var(--new)}
-.bi .nm small{display:block}
-.badd{display:flex;gap:8px;flex-wrap:wrap;width:100%;margin-top:6px}.badd select{flex:1 1 12em}
-.bi .nm small{display:block;font-weight:400;color:var(--mute);font-size:13px}
-.custom{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px;margin-top:10px}
-.custom input{grid-column:1/-1}
-.tips p{margin:0 0 10px;font-size:15px}
-.tips p:last-child{margin:0}
-</style>
 <main>
-<div class="side">
-  <div class="map"><svg id="map" viewBox="0 0 520 330" role="img" aria-label="Map of central Japan with the trip route">
-    <path class="land" id="land" d=""/>
-    <g id="mapg"></g>
-  </svg></div>
-  <div class="key"><span><i></i>Moving cities (arrows show direction)</span><span><i class="d"></i>Day trips and stopovers</span><span>Numbers = nights</span></div>
+  <section id="v-overview" hidden>
+    <div id="ov-top"></div>
+    <div class="map" id="ov-map" role="img" aria-label="Map of the route"></div>
+    <div id="ov-body"></div>
+  </section>
 
-  <h2>Book by</h2>
-  <ul class="dl panel" id="deadlines"></ul>
+  <section id="v-days" hidden></section>
 
-  <h2 id="tipsh">Logistics</h2>
-  <div class="panel tips" id="tips"></div>
-
-  <h2>Idea bank, by city</h2>
-  <p style="margin:0 0 8px;font-size:14px;color:var(--mute)">Tap an idea to add it to a day.</p>
-  <div class="panel"><div class="bank" id="bank"></div>
-    <div class="custom">
-      <input id="cname" placeholder="Add your own stop (name)" aria-label="Custom stop name">
-      <select id="carea" aria-label="Where"></select>
-      <select id="chrs" aria-label="Hours"></select>
-      <select id="cday" aria-label="Day"></select>
-      <button id="cadd" type="button">Add stop</button>
+  <section id="v-day" hidden>
+    <div id="day-head"></div>
+    <div class="dgrid">
+      <div class="map" id="day-map" role="img" aria-label="Map of this day's stops"></div>
+      <div id="day-body"></div>
     </div>
-  </div>
-</div>
+  </section>
 
-<style>
-.days{display:grid;gap:14px}
-.day{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 14px}
-.day.sel{border-color:var(--red);box-shadow:0 0 0 2px var(--red) inset}
-.dh{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px}
-.dh h3{margin:0;font-size:20px;line-height:1.2;cursor:pointer;flex:1 1 auto}
-.dh h3 span{color:var(--mute);font-weight:500;font-size:15px;margin-left:6px}
-.dh label{font-size:14px;color:var(--mute);display:flex;align-items:center;gap:6px}
-.load{display:flex;align-items:center;gap:10px;margin:10px 0 4px;font-size:14px}
-.load .tr{flex:1;height:10px;border-radius:99px;background:var(--line);overflow:hidden;display:flex}
-.load .a{background:var(--ind)}.load .t{background:var(--red);opacity:.75}
-.load b{min-width:9.5em;text-align:right}
-.warn{font-size:14px;margin:6px 0 0;padding:6px 10px;border-radius:8px;background:light-dark(#fff3e0,#2e2414);color:var(--warn)}
-.warn.bad{background:light-dark(#fde8e5,#33191a);color:var(--bad)}
-ol.st{list-style:none;margin:8px 0 0;padding:0}
-.s{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;padding:8px 0;border-top:1px solid var(--line)}
-.dl2{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:14px;margin-top:6px}.dl2 a,.dl2 button{color:var(--ind);background:none;border:0;padding:0;min-height:32px;text-decoration:underline;cursor:pointer;font-size:14px}
-.s .nm{flex:1 1 13em;font-weight:500}
-.s .tm{display:block;font-size:13px;font-weight:700;color:var(--red)}
-.s.nw{background:var(--new);margin-inline:-14px;padding-inline:14px}
-.b{display:inline-block;font-size:12px;font-weight:700;padding:0 7px;border-radius:99px;margin-left:6px;vertical-align:2px;white-space:nowrap}
-.b1{background:var(--red);color:#fff}.b2{background:var(--line);color:var(--ink)}.b3{border:1px solid var(--line);color:var(--mute);font-weight:500}
-.bn{background:var(--ind);color:#fff}.br{border:1px solid var(--line);color:var(--mute);font-weight:500}
-.s .nm small{display:block;color:var(--mute);font-weight:400;font-size:13px;line-height:1.4}
-.s .ctl{display:flex;gap:4px;flex-wrap:wrap}
-.s .ctl button,.s .ctl select{min-height:40px;padding:4px 10px}
-.s .ctl button{min-width:40px}
-.leg{margin:2px 0;border-left:3px solid var(--red);padding:4px 0 4px 10px;font-size:14px}
-.leg.bus{border-left-color:var(--warn)}
-.leg summary{cursor:pointer;list-style:none;display:flex;flex-wrap:wrap;gap:4px 10px;align-items:center;min-height:32px}
-.leg summary::-webkit-details-marker{display:none}
-.leg summary b{font-weight:700}
-.leg summary .more{color:var(--ind);text-decoration:underline}
-.leg ol{margin:6px 0 4px;padding-left:20px}
-.leg .est{color:var(--warn)}
-.addrow{display:flex;gap:8px;margin-top:8px;flex-wrap:wrap}
-.addrow select{flex:1 1 14em}
-.foot{font-size:13px;color:var(--mute);margin-top:18px}
-</style>
-<section>
-  <div class="days" id="days"></div>
-  <p class="foot">Opening hours are typical, so check each place’s site a week before. The schedule waits for places to open and warns you when you'd arrive near or after closing. Times are typical door-to-door estimates (train time plus about 15–30 min to get to and from stations). Fares are approximate. Check exact departures in Google Maps or Navitime before you go. Your edits are saved in this browser only. Use "Copy plan" to share the plan with the group chat.</p>
-</section>
+  <section id="v-ideas" hidden></section>
+  <section id="v-food" hidden></section>
+  <section id="v-prep" hidden></section>
 </main>
 
-<style>
-.band{padding:28px max(4vw,16px);max-width:1300px;margin:0 auto}
-.band h2{font-size:clamp(26px,3.5vw,36px);margin:0 0 6px}
-.band>p{margin:0 0 16px;max-width:70ch;color:var(--mute)}
-.bud{display:grid;grid-template-columns:minmax(0,1fr);gap:20px}
-@media(min-width:900px){.bud{grid-template-columns:minmax(0,4fr) minmax(0,6fr)}}
-.in{display:grid;grid-template-columns:minmax(0,1fr) 9.5em;gap:8px 12px;align-items:center;align-self:start}
-.in label{font-size:15px}.in input,.in select{width:100%}
-.in h3{grid-column:1/-1;margin:10px 0 0;font-size:16px}
-.tot{font-size:clamp(36px,6vw,52px);font-weight:900;line-height:1.05;margin:0}
-.tot small{font-size:16px;font-weight:500;color:var(--mute);display:block;margin-top:4px}
-.rows{display:grid;gap:10px;margin-top:16px}
-.r{display:grid;grid-template-columns:9em minmax(0,1fr) 5.5em;gap:10px;align-items:center;font-size:15px}
-.r .tr{height:14px;border-radius:99px;background:var(--line);overflow:hidden}.r .tr div{height:100%;background:var(--ind)}
-.r b{text-align:right}
-.r.hl .tr div{background:var(--red)}
-.note{font-size:14px;color:var(--mute);margin:12px 0 0}
-.cities{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));gap:14px}
-.city{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px}
-.city h3{margin:0 0 6px;font-size:20px}
-.city p{margin:6px 0 0;font-size:15px}
-.city p b{color:var(--red)}
-</style>
-<style>
-.chips{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 14px}
-.chips button{border-radius:99px;min-height:40px;padding:6px 14px}
-.chips button[aria-pressed=true]{background:var(--red);color:#fff;border-color:var(--red)}
-.foods{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,280px),1fr));gap:12px}
-.fd{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 14px;display:flex;flex-direction:column;gap:4px}
-.fd.done{opacity:.6}
-.fd h3{margin:0;font-size:18px;display:flex;justify-content:space-between;gap:8px;align-items:flex-start}
-.fd h3 label{font-size:13px;font-weight:500;color:var(--mute);display:flex;gap:6px;align-items:center;white-space:nowrap}
-.fd h3 input{width:20px;height:20px;min-height:0;accent-color:var(--red)}
-.fd p{margin:0;font-size:15px}
-.fd .wh{color:var(--mute)}
-.fd a{color:var(--ind);font-size:14px}
-.fcnt{font-weight:700}
-</style>
-<div class="band" id="food">
-  <h2>Food to try</h2>
-  <p>What to eat and the best place for it on your route. Tap a city to filter, and tick each one off as you go. <span class="fcnt" id="fcnt"></span></p>
-  <div class="chips" id="fchips"></div>
-  <div class="foods" id="foods"></div>
-</div>
-
-<div class="band" id="budget">
-  <h2>Budget per person</h2>
-  <p>Hotels assume two people per twin room. Train fares and entry fees come from the plan above, so they change when you move stops. These are recent typical prices, and flight prices change quickly.</p>
-  <div class="bud">
-    <div class="panel in" id="bin"></div>
-    <div class="panel"><p class="tot" id="btot"></p><div class="rows" id="brows"></div><p class="note" id="bnote"></p></div>
-  </div>
-</div>
-
-<style>
-.gt{display:flex;gap:8px;overflow-x:auto;padding-bottom:6px;margin-bottom:12px}
-.gt button{flex:none;border-radius:99px;padding:6px 14px}
-.gt button[aria-pressed=true]{background:var(--red);color:#fff;border-color:var(--red)}
-.gw{display:grid;grid-template-columns:minmax(0,1fr);gap:16px}
-@media(min-width:960px){.gw{grid-template-columns:minmax(0,7fr) minmax(0,5fr)}}
-.gm{background:var(--land);border:1px solid var(--line);border-radius:14px;overflow:hidden}
-.gm svg{display:block;width:100%;height:auto}
-.gk{font-size:13px;color:var(--mute);margin-top:6px}
-.gi h3{margin:0 0 8px;font-size:24px}
-.gi dl{display:grid;grid-template-columns:6.5em minmax(0,1fr);gap:6px 12px;margin:0 0 14px;font-size:15px}
-.gi dt{font-weight:700;color:var(--red)}.gi dd{margin:0}
-.gi h4{margin:14px 0 4px;font-size:16px}
-.gi ol,.gi ul{margin:0;padding-left:20px;font-size:15px}
-.gi li{margin:3px 0}
-.gi .w{color:var(--mute);font-size:13px}
-.gi a{color:var(--ind)}
-</style>
-<div class="band" id="guide">
-  <h2>City guides and walking maps</h2>
-  <p>Numbered dots are your planned stops (number = day of the trip), with walking times between them. Hollow dots are ideas, squares are food spots, dark squares are stations. Positions are approximate, so use the Google Maps link for turn-by-turn directions.</p>
-  <div class="gt" id="gtabs"></div>
-  <div class="gw"><div><div class="gm"><svg id="gmap" role="img" aria-label="City map"></svg></div><div class="gk" id="gkey"></div></div><div class="gi panel" id="ginfo"></div></div>
-</div>
+<div id="toast" role="status" hidden></div>
 
 <script src="data/trips.js"></script>
 <script>
-// Pick the trip: index.html?trip=<id>, else the first one listed in data/trips.js
-{const ids=window.TRIPS||[];const want=new URLSearchParams(location.search).get('trip');const id=ids.includes(want)?want:ids[0];
-const s=document.createElement('script');s.src='data/'+id+'.js';const app=()=>{const a=document.createElement('script');a.src='app.js';document.body.appendChild(a)};s.onload=()=>{const g=document.createElement('script');g.src='data/'+id+'.geo.js';g.onload=g.onerror=app;document.body.appendChild(g)};document.body.appendChild(s);
-const pick=document.getElementById('tripPick');if(pick&&ids.length>1){pick.hidden=false;pick.innerHTML=ids.map(t=>'<option'+(t===id?' selected':'')+'>'+t+'</option>').join('');pick.onchange=()=>{location.search='?trip='+pick.value}}}
+// Pick the trip (index.html?trip=<id>, else the first in data/trips.js), load its data, then the app.
+{
+  const ids = window.TRIPS || [];
+  const want = new URLSearchParams(location.search).get('trip');
+  const id = ids.includes(want) ? want : ids[0];
+  const load = (src, next) => { const s = document.createElement('script'); s.src = src; s.onload = s.onerror = next; document.body.appendChild(s); };
+  load('data/' + id + '.js', () => load('app.js'));
+  const pick = document.getElementById('tripPick');
+  if (ids.length > 1) {
+    pick.hidden = false;
+    pick.innerHTML = ids.map(t => '<option' + (t === id ? ' selected' : '') + '>' + t + '</option>').join('');
+    pick.onchange = () => { location.search = '?trip=' + pick.value; };
+  }
+}
 </script>
-
 </body>
 </html>

@@ -1,76 +1,80 @@
-// STARTER TRIP: a 4-night Seoul trip built from the Seoul part of japan-2027.
-// Copy this file to start a new trip:  cp data/seoul-starter.js data/my-trip.js
-// then change id below, add 'my-trip' to data/trips.js, and run:  npm run map -- my-trip
-//
-// Keys are short ids you make up (e.g. 'gyeongbok'). Stops point at hubs with a:, legs join hubs.
+// STARTER TRIP: a short Seoul trip. Copy this file to start a new trip (see README).
 window.TRIP = {
-id: 'seoul-starter',                 // must match the file name
+id: 'seoul-starter',
 title: 'Seoul',
-intro: 'A starter trip. Edit data/seoul-starter.js, or tap Edit plan to move, add or remove stops.',
-startDate: [2027, 10, 1],            // year, month (1-12), day of Day 1
-start: 'seoul',                      // hub where Day 1 begins (where you land)
-airports: ['icn'],                   // hubs that mean "flying home" (no hotel night counted)
-currency: { sym: '₩', perUsd: 1400, perKm: 150 },  // perKm: rough fare/km used when FARE has no entry
-map: { lon0: 126.3, lon1: 127.3, lat0: 37.25, lat1: 37.75, k: 450,   // overview box; k = zoom
-       cityMaps: {} },               // optional [lon0,lat0,lon1,lat1] per hub; otherwise auto-fit
+intro: 'A starter trip. Edit data/seoul-starter.js to make it yours.',
+startDate: [2027,10,1],          // year, month (1-12), day of Day 1
+start: 'seoul',                   // hub where Day 1 begins (where you land)
+airports: ['icn'],          // hubs that mean "flying home" (no hotel night)
+currency: {sym:'₩', perUsd:1400, perKm:150},  // perKm: rough fare per km when a leg has no fare
 tipsTitle: 'Getting around',
-tips: [["Seoul:","buy a WOWPASS or T-money card at Incheon for subways and buses, and use Naver Map or KakaoMap; Google Maps walking directions are weak in Korea."]],
-budget: {
-  food: [[30000,'Lean'],[50000,'Normal'],[80000,'Treat']], foodDefault: 50000,
-  local: 8000, misc: 200, defaultRate: 70,   // local transit per day (local currency); misc in $
-  rate: { seoul: 70 },                        // hotel $ per person per night, by hub
-  flights: [
-    { id: 'out',  label: 'SFO → Seoul (ICN), one-way', usd: 550 },
-    { id: 'home', label: 'Seoul (ICN) → SFO, one-way', usd: 500 }
-  ],
-  note: 'Seoul is cheap to get around: subway rides are about ₩1,500.'
-},
-// Hubs = towns/cities you sleep in or visit. ll: [lon, lat]. lb: label offset [dx, dy, anchor].
-// Optional: hide:1 (don't draw), ml: map label, sn: short name.
+tips: [
+ ['Seoul:','buy a WOWPASS or T-money card at Incheon for subways and buses, and use Naver Map or KakaoMap; Google Maps walking directions are weak in Korea.']
+],
+// Shown at the top of the Food tab.
+foodTips: [
+ 'In Seoul, check ratings on Naver Map or KakaoMap, not Google.',
+ 'Most BBQ places need at least 2 orders per table, which is easy with four of you.',
+ 'Eat lunch before noon or after 1 PM to dodge the office-worker rush.'
+],
+budget: {food:[[30000,'Lean'],[50000,'Normal'],[80000,'Treat']], foodDefault:50000, local:8000, misc:200, defaultRate:70, rate:{seoul:70}, flights:[{id:'out', label:'SFO → Seoul (ICN), one-way', usd:550},{id:'home', label:'Seoul (ICN) → SFO, one-way', usd:500}], note:'Seoul is cheap to get around: subway rides are about ₩1,500.'},
+// Towns you sleep in or visit. ll [lon, lat]. Optional: sn short name, why (why go), buy (only-here shopping), eats (dishes to try).
 HUB: {
- seoul: {n:'Seoul',ll:[126.98,37.56],lb:[10,-8,'start']},
- icn: {n:'Incheon Airport',ll:[126.45,37.46],lb:[0,16,'middle'],ml:'ICN'}
+ seoul: {n:'Seoul', ll:[126.98,37.56], why:'Korea’s capital: palaces beside skyscrapers, esports, and food until 2 AM.', buy:'Korean skincare from Olive Young, K-pop and esports merch, and photos in a rented hanbok.', eats:'Samgyeopsal BBQ, bindaetteok, kalguksu, dakhanmari, tteokbokki, chimaek, hotteok'},
+ icn: {n:'Incheon Airport', ll:[126.45,37.46]}
 },
-// Travel between hubs, 'a|b' (either direction). t: hours, m: mode, y: price text, how: steps.
-// Optional warn: shown when the plan uses this leg.
+// Travel between hubs, 'a|b' (works both ways). t hours door to door, m mode, fare one way in local currency, how steps. Optional warn, est (rough estimate).
 LEG: {
- 'seoul|icn': {"t":1.3,"m":"Train","y":"","how":["AREX express from Seoul Station to Incheon Airport, ~45–60 min.","Arrive 3 hrs before an international flight."]}
+ 'seoul|icn': {t:1.3, m:'Train', fare:11000, how:['AREX express from Seoul Station to Incheon Airport, ~45–60 min.','Arrive 3 hrs before an international flight.']}
 },
-// Every stop and idea. n name, a hub, h hours, g tags (classic/anime/tech/new), d note.
-// Optional closed: [weekday numbers 0=Sun] it's shut. sys:1 marks arrive/fly-home stops.
+// Every stop and idea. n name, a hub, h hours, d note, ll [lon, lat], tags (anime tech culture shopping night local craft food views).
+// Optional: rank (1 must-see, 2 great), rep (1 done before, 2 probably), open [open, close] in 24h decimals, after (not before this hour),
+// at (fixed start time), fee (local currency), closed (weekdays, 0=Sun), dates (only on these dates), src (info link), sys (arrive/fly-home).
 CAT: {
- arrive: {"sys":1,"n":"Land at Incheon + get to the hotel","a":"seoul","h":2,"g":[],"d":"AREX train to Seoul Station (~45–60 min). Buy a WOWPASS or T-money card at the airport."},
- myeongdong: {"n":"Myeongdong street food night","a":"seoul","h":2,"g":["new"],"d":"Stall after stall of tteokbokki, egg bread and skewers, plus Korean skincare shops."},
- gyeongbok: {"n":"Gyeongbokgung Palace","a":"seoul","h":2,"g":["new"],"d":"The main royal palace; rent a hanbok nearby and you get in free. Closed Tuesdays.","closed":[2]},
- bukchon: {"n":"Bukchon Hanok Village","a":"seoul","h":1.5,"g":["new"],"d":"Hillside lanes of traditional wooden houses between the palaces; people live here, so keep it quiet."},
- gwangjang: {"n":"Gwangjang Market","a":"seoul","h":1.5,"g":["new"],"d":"Seoul’s best food market: mung bean pancakes, knife-cut noodles, raw beef yukhoe."},
- hongdae: {"n":"Hongdae nightlife + karaoke","a":"seoul","h":2.5,"g":["new"],"d":"University district with buskers, bars, arcades and noraebang (karaoke) rooms."},
- coex: {"n":"COEX Starfield Library + Gangnam","a":"seoul","h":1.5,"g":["new"],"d":"The two-story wall of books inside COEX Mall."},
- lottetower: {"n":"Lotte World Tower Seoul Sky","a":"seoul","h":1.5,"g":["tech","new"],"d":"555 m tower with a glass-floor observatory."},
- kbbq: {"n":"Korean BBQ dinner","a":"seoul","h":2,"g":["new"],"d":"Grill-it-yourself pork belly and beef with endless side dishes; perfect for four."},
- lolpark: {"n":"LoL Park esports arena","a":"seoul","h":2.5,"g":["anime","tech","new"],"d":"Watch a live League of Legends pro match downtown. Check the match schedule; tickets go fast."},
- pcbang: {"n":"PC bang gaming session","a":"seoul","h":1.5,"g":["anime","new"],"d":"24-hour gaming cafés with top-spec rigs and food delivered to your seat."},
- nseoul: {"n":"N Seoul Tower at night","a":"seoul","h":1.5,"g":["new"],"d":"Cable car up Namsan for the city-lights view."},
- yongsan: {"n":"Yongsan Electronics Market","a":"seoul","h":1.5,"g":["tech","new"],"d":"Seoul’s old electronics bazaar: parts, gadgets, retro games."},
- hyundai: {"n":"Hyundai Motorstudio Seoul","a":"seoul","h":1,"g":["tech","new"],"d":"Hyundai/Genesis showroom-gallery in Gangnam; a counterpoint to your Toyota day."},
- dmz: {"n":"DMZ day tour","a":"seoul","h":8,"g":["new"],"d":"Full-day tour to the North Korean border and an infiltration tunnel. Book a tour ahead; bring your passport."},
- chimaek: {"n":"Chimaek: fried chicken + beer","a":"seoul","h":1.5,"g":["new"],"d":"Korea’s favorite late-night meal."},
- flyhome: {"sys":1,"n":"Fly home from Incheon","a":"icn","h":3,"g":[],"d":"Check-in and security; arrive 3 hrs early."}
+ arrive: {sys:1, n:'Land at Incheon + get to the hotel', a:'seoul', h:2, d:'AREX train to Seoul Station (~45–60 min). Buy a WOWPASS or T-money card at the airport.'},
+ myeongdong: {n:'Myeongdong street food night', a:'seoul', h:2, rank:2, tags:['food','shopping','night'], open:[12,23], after:17, ll:[126.985,37.561], d:'Stall after stall of tteokbokki, egg bread and skewers, plus Korean skincare shops.'},
+ gyeongbok: {n:'Gyeongbokgung Palace', a:'seoul', h:2, rank:1, tags:['culture'], open:[9,18], fee:3000, closed:[2], ll:[126.977,37.58], d:'The main royal palace; rent a hanbok nearby and you get in free. Closed Tuesdays.'},
+ bukchon: {n:'Bukchon Hanok Village', a:'seoul', h:1.5, rank:2, tags:['culture','local'], open:[10,17], ll:[126.985,37.582], d:'Hillside lanes of traditional wooden houses between the palaces; people live here, so keep it quiet.'},
+ gwangjang: {n:'Gwangjang Market', a:'seoul', h:1.5, rank:1, tags:['food'], open:[9,23], ll:[126.999,37.57], d:'Seoul’s big food market: mung bean pancakes, knife-cut noodles, raw beef yukhoe. It got very crowded after Netflix. Go on a weekday around 10:00–11:30, when the food alley is open but before the 12:00–15:00 lunch crush and the 18:00–20:00 after-work rush; avoid weekends, and eat at one of the other knife-noodle counters instead of the Netflix stall.'},
+ hongdae: {n:'Hongdae nightlife + karaoke', a:'seoul', h:2.5, rank:2, tags:['night'], after:18, ll:[126.924,37.556], d:'University district with buskers, bars, arcades and noraebang (karaoke) rooms.'},
+ coex: {n:'COEX Starfield Library + Gangnam', a:'seoul', h:1.5, tags:['shopping'], open:[10.5,22], ll:[127.059,37.51], d:'The two-story wall of books inside COEX Mall.'},
+ lottetower: {n:'Lotte World Tower Seoul Sky', a:'seoul', h:1.5, tags:['views'], open:[10,22], fee:31000, ll:[127.103,37.513], d:'555 m tower with a glass-floor observatory.'},
+ kbbq: {n:'Korean BBQ dinner', a:'seoul', h:2, rank:2, tags:['food','night'], after:18, ll:[126.951,37.545], d:'Grill-it-yourself pork belly and beef with endless side dishes; perfect for four.'},
+ lolpark: {n:'LoL Park esports arena', a:'seoul', h:2.5, rank:2, tags:['anime','tech'], open:[12,22], fee:13000, ll:[126.982,37.571], d:'Watch a live League of Legends pro match downtown. Check the match schedule; tickets go fast.'},
+ pcbang: {n:'PC bang gaming session', a:'seoul', h:1.5, tags:['anime'], ll:[126.925,37.557], d:'24-hour gaming cafés with top-spec rigs and food delivered to your seat.'},
+ nseoul: {n:'N Seoul Tower at night', a:'seoul', h:1.5, tags:['views','night'], open:[10,23], after:18.5, fee:21000, ll:[126.988,37.551], d:'Cable car up Namsan for the city-lights view.'},
+ yongsan: {n:'Yongsan Electronics Market', a:'seoul', h:1.5, tags:['tech','anime','shopping'], open:[10,19], ll:[126.963,37.531], d:'Seoul’s old electronics bazaar: parts, gadgets, retro games.'},
+ hyundai: {n:'Hyundai Motorstudio Seoul', a:'seoul', h:1, tags:['tech'], open:[10,20], ll:[127.033,37.522], d:'Hyundai/Genesis showroom-gallery in Gangnam; a counterpoint to your Toyota day.'},
+ dmz: {n:'DMZ day tour', a:'seoul', h:8, rank:2, tags:['culture'], fee:80000, d:'Full-day tour to the North Korean border and an infiltration tunnel. Book a tour ahead; bring your passport.'},
+ chimaek: {n:'Chimaek: fried chicken + beer', a:'seoul', h:1.5, tags:['food','night'], after:20, ll:[126.923,37.555], d:'Korea’s favorite late-night meal.'},
+ flyhome: {sys:1, n:'Fly home from Incheon', a:'icn', h:3, d:'Check-in and security; arrive 3 hrs early.'},
+ tongin: {n:'Tongin Market coin lunchbox', a:'seoul', h:1, tags:['local','food'], open:[11,15], fee:10000, closed:[1], ll:[126.97,37.5808], d:"Buy brass yeopjeon coins (₩500 each, about ₩10,000 a head) and fill a lunch tray stall by stall, including the market's oil tteokbokki (there's a non-spicy soy version). Coins are sold 11:00–15:00 on weekdays; closed Mondays and the 3rd Sunday, a 10-min walk west of Gyeongbokgung.", src:'https://magister1318.blog/en/tongin-market-coin-lunchbox-2026'},
+ mangwon: {n:'Mangwon Market + Han River picnic', a:'seoul', h:1.5, tags:['local','food'], open:[10,20], ll:[126.906,37.5566], d:'The Gwangjang alternative: a neighborhood market where Mapo locals actually shop; graze on dakgangjeong, croquettes and jeon without the tour-group crush, then carry it 15 min south to Mangwon Hangang Park. Mangwon Stn (Line 6) exit 2 is one stop from Hapjeong, so it pairs easily with a Hongdae night; many stalls wind down by early evening.', src:'https://mediahub.seoul.go.kr/archives/2018984'},
+ secretgarden: {n:'Changdeokgung Secret Garden tour', a:'seoul', h:2, tags:['culture'], open:[9,18], fee:8000, closed:[1], ll:[126.99,37.5779], d:'The UNESCO palace bordering Bukchon hides a royal garden (Huwon) you can only enter on a ~90-min guided walk. Book the English slot on the Royal Palaces site at 10:00 KST six days ahead (half the places are sold on-site from 09:00); closed Mondays.', src:'https://www.seoultourism.org/changdeokgung-secret-garden-guide/'},
+ jongmyo: {n:'Jongmyo Shrine', a:'seoul', h:1.5, tags:['culture'], open:[9,18], fee:1000, closed:[2], ll:[126.9939,37.575], d:"Korea's royal ancestral shrine, whose very long main hall reopened in April 2025 after a five-year restoration and is far quieter than the palaces. On weekdays entry is by timed ~1-hour guided tour (check English times on the Royal Palaces site); closed Tuesdays, and Gwangjang Market is a 15-min walk east.", src:'https://mediahub.seoul.go.kr/archives/2019035'},
+ bongeunsa: {n:'Bongeunsa Temple', a:'seoul', h:1, tags:['culture'], open:[5,21], ll:[127.0568,37.5151], d:"A centuries-old Buddhist temple directly across from COEX, with a giant standing Maitreya Buddha against the Gangnam towers; lanterns usually go up ahead of Buddha's Birthday (May 13, 2027), so you may catch them. Your COEX day is a Thursday, when foreigners can join a 2 PM temple-life program (tour, tea, sutra copying) booked at eng.templestay.com.", src:'https://thetravelnews.co.kr/2026/04/bongeunsa-seoul-korean-temples-guide/'},
+ naksan: {n:'Naksan Park & Seoul City Wall at night', a:'seoul', h:1.5, tags:['night','culture','local'], after:19, ll:[127.0076,37.5805], d:"Walk the lit Joseon-era fortress wall up to Naksan Park for a free skyline view that takes in both N Seoul Tower and Lotte World Tower. It's about 630 m uphill from Hyehwa Stn (Line 4) exit 2, with Ihwa village's cafés along the wall path.", src:'https://www.starnewskorea.com/en/business-life/2026/08/11/2026081117194867403'},
+ hipjiro: {n:"Euljiro 'Hipjiro' alleys & Nogari Alley", a:'seoul', h:2, tags:['night','local','food'], open:[17,24], after:18, ll:[126.9919,37.5656], d:"After the print and tool shops pull down their painted shutters, Euljiro's back alleys turn into a crawl of hidden upstairs bars plus Nogari Alley's plastic-stool tables of draft beer and dried pollack. Start at Euljiro 3-ga Stn after dark and carry some cash for the old hofs.", src:'https://mediahub.seoul.go.kr/archives/2018994'},
+ hangang: {n:'Han River ramyeon picnic (Jamsil)', a:'seoul', h:1, tags:['local','food','night'], after:18, ll:[127.0843,37.5176], d:"Do the Korean ritual of cooking instant ramyeon in a riverside convenience store's self-serve machine and eating it on the grass with a beer at sunset. Jamsil Hangang Park is a 10-min walk from Jamsilsaenae Stn (Line 2) exit 7, one stop from Lotte World Tower.", src:'https://www.trvlogue.com/ko/jamsil-hangang-park-guide'},
+ t1base: {n:'T1 Base Camp Gangnam', a:'seoul', h:1, tags:['anime','tech','shopping'], ll:[127.0243,37.5021], d:"T1's flagship esports complex (opened Oct 2026): a trophy room with player handprints, jerseys and a Faker kinetic-art piece, the relocated T1 flagship store, sim racing and a 24-hour PC zone. It's a few minutes' walk from Sinnonhyeon Stn, four stops from Bongeunsa (COEX) on Line 9.", src:'https://www.invenglobal.com/articles/26277/t1-opens-3rd-t1-base-camp-esports-complex-cultural-space-in-gangnam'},
+ akhongdae: {n:'AK Plaza Hongdae anime floors', a:'seoul', h:1, tags:['anime','shopping'], open:[11,22], ll:[126.9261,37.5579], d:"Right at Hongik Univ. Stn exit 4, this mall stacks Animate Hongdae (5F) with rotating official anime pop-ups and collab cafés (2026 had Demon Slayer, Chainsaw Man and Digimon). Check popga.co.kr for what's on that week, then walk straight into Hongdae nightlife.", src:'https://popga.co.kr/content/magazine/327'}
 },
-LL: {"myeongdong":[126.985,37.561],"gyeongbok":[126.977,37.58],"bukchon":[126.985,37.582],"gwangjang":[126.999,37.57],"hongdae":[126.924,37.556],"coex":[127.059,37.51],"lottetower":[127.103,37.513],"kbbq":[126.951,37.545],"lolpark":[126.982,37.571],"pcbang":[126.925,37.557],"nseoul":[126.988,37.551],"yongsan":[126.963,37.531],"hyundai":[127.033,37.522],"chimaek":[126.923,37.555]},                         // stop locations for the city walking maps
-LM: {"seoul":[["Seoul Sta",126.972,37.555],["Hongik Univ Sta",126.924,37.557],["Samseong Sta",127.063,37.509]]},                    // stations/landmarks per hub: [name, lon, lat]
-FLL: {"Korean BBQ (samgyeopsal)":[126.951,37.545],"Bindaetteok":[126.999,37.57],"Kalguksu":[126.9995,37.5703],"Tteokbokki":[126.985,37.5605],"Chimaek":[126.923,37.555],"Hotteok":[126.986,37.562]},  // food spot locations, by dish name
-FARE: {'seoul|icn': 11000},                      // fares between hubs, local currency
-FEE: {gyeongbok:3000,lottetower:31000,nseoul:21000,dmz:80000,lolpark:13000},  // entry fees, local currency
-RANK: {"myeongdong":2,"gyeongbok":1,"bukchon":2,"gwangjang":1,"hongdae":2,"coex":3,"lottetower":3,"kbbq":2,"lolpark":2,"dmz":2},                     // 1 must-see, 2 great, 3 optional
-REP: {},                                          // stops you've done before (not highlighted as new)
-SHR: {},                                          // stops that are shrines/temples
-TH: {"myeongdong":[12,23],"gyeongbok":[9,18],"bukchon":[10,17],"gwangjang":[9,23],"coex":[10.5,22],"lottetower":[10,22],"lolpark":[12,22],"nseoul":[10,23],"yongsan":[10,19],"hyundai":[10,20]},                         // opening hours [open, close], 24h decimals
-NB: {"myeongdong":17,"hongdae":18,"kbbq":18,"nseoul":18.5,"chimaek":20},                         // "not before" hour (e.g. night views)
-AT: {},                                           // fixed start times (events), 24h decimals
-CITY: { seoul: ["Korea’s capital: palaces beside skyscrapers, esports, and food until 2 AM.","Korean skincare from Olive Young, K-pop and esports merch, and photos in a rented hanbok.","A quick first look at Korea.","Gwangjang Market’s mung bean pancakes and knife-cut noodles, featured on Netflix’s Street Food: Asia."] },  // [why go, only here, why on this trip, famous eats]
-DEADL: [ ['2 months out','Book hotels; check K-ETA / e-Arrival Card rules for your dates.',null] ],  // [when, what, stop id or null]
-// The default plan: [hub you sleep in, [stop ids], start hour]
+// Restaurants. a hub, ll [lon, lat], type (noodles seafood izakaya meat local casual sweets), price 1-3, seats (largest group at one table), open [open, close], closed weekdays.
+FOOD: [
+ {id:'hadongkwan', n:'Hadongkwan (Myeongdong main)', jp:'하동관 명동본점', a:'seoul', area:'Myeongdong / Euljiro 1-ga or Myeongdong Stn', type:'local', kind:'Clear beef gomtang soup', price:2, cost:'₩19,000–25,000', seats:4, book:'Walk-in (pay at the counter first)', hours:'07:00–16:00, or until the broth sells out', open:[7,16], closed:[0], rating:'Polle 4.1 · Michelin Guide', ll:[126.985,37.5643], why:'Seoulites have eaten its brisket-and-tripe gomtang here since 1939; the breakfast and noon rushes are office workers who turn tables fast, so mid-morning is calmest, and expect to share a long table.', src:'https://guide.michelin.com/kr/ko/seoul-capital-area/kr-seoul/restaurant/hadongkwan'},
+ {id:'goryeo-samgyetang', n:'Goryeo Samgyetang', jp:'고려삼계탕', a:'seoul', area:'Seosomun, Jung-gu / City Hall Stn exit 10', type:'local', kind:'Ginseng chicken soup', price:2, cost:'₩20,000–32,000', seats:4, book:'Walk-in', hours:'10:30–21:00 (weekends to 20:30)', open:[10.5,21], rating:'Polle 3.8 · Michelin Guide · Seoul Future Heritage', ll:[126.9728,37.563], why:"A samgyetang-only house since the post-war years that Jongno and City Hall office workers favor over Tosokchon's tourist line; the soup comes out almost as soon as you sit, so turnover is quick, and it's one stop from Seoul Station for arrival night.", src:'https://english.visitseoul.net/restaurants/Korea-Samkyetang-Samgyetang/ENP008646'},
+ {id:'yeolchajip', n:'Yeolchajip', jp:'열차집', a:'seoul', area:'Gongpyeong-dong, Jongno / Jonggak Stn exit 2', type:'izakaya', kind:'Mung bean bindaetteok & makgeolli', price:2, cost:'₩15,000–25,000', seats:4, book:'Walk-in (takes phone reservations)', hours:'Weekdays 11:00–23:00; Sat 14:00–22:30; Sun 14:00–21:00', open:[11,23], rating:'Polle 4.0 · Seoul Future Heritage', ll:[126.9829,37.5717], why:"A 1950s Pimatgol bindaetteok house (Seoul Future Heritage) that grinds mung beans in-house, fries them in pork fat and serves them with salted oyster jeot and a long makgeolli list; it's an after-work haunt for Jongno office workers rather than a tourist stop, so a weekday late lunch or early evening is easiest.", src:'https://english.visitseoul.net/restaurants/Yeolchajip-EN/ENP012120'},
+ {id:'pildong-myeonok', n:'Pildong Myeonok', jp:'필동면옥', a:'seoul', area:'Pil-dong, Jung-gu / Chungmuro Stn', type:'noodles', kind:'Pyongyang naengmyeon & suyuk', price:2, cost:'₩15,000–25,000', seats:4, book:'Walk-in', hours:'11:00–15:00, 17:00–20:00', open:[11,20], closed:[0], rating:'Polle 4.3 · Michelin Guide', ll:[126.9969,37.5604], why:"One of the Pyongyang-naengmyeon temples Seoulites argue about, with a clear, subtle beef broth and soft boiled pork; the noon office line moves fast, and it's beside Namsangol Hanok Village, one stop from Myeongdong.", src:'https://guide.michelin.com/kr/ko/seoul-capital-area/kr-seoul/restaurant/pildong-myeonok'},
+ {id:'gaeseong-mandu-koong', n:'Gaeseong Mandu Koong', jp:'개성만두 궁', a:'seoul', area:'Insadong / Anguk Stn', type:'local', kind:'Gaeseong dumpling soup', price:2, cost:'₩15,000–20,000', seats:4, book:'Walk-in (or call ahead)', hours:'11:30–20:00 (Wed–Sat to 21:30; may break ~15:00–16:00 on weekdays)', open:[11.5,20], rating:'Polle 3.9 · Siksin 4.0 · Michelin Guide', ll:[126.9854,37.5743], why:"A family hanok shop making North Korean Gaeseong-style dumplings from the grandmother's recipe, plus bowtie-shaped joraengi rice-cake soup; Korean reviewers report 10–20 min weekday waits at peak, so come before 12:00 or after 13:30, a short walk from Bukchon.", src:'https://guide.michelin.com/en/seoul-capital-area/kr-seoul/restaurant/gaeseong-mandu-koong'},
+ {id:'bongpiyang-bangi', n:'Bongpiyang Bangi (main branch)', jp:'봉피양 방이점', a:'seoul', area:'Bangi-dong, Songpa / Bangi Stn exit 4 (~2 km east of Lotte World Tower)', type:'meat', kind:'Pork galbi, hanwoo & naengmyeon', price:3, cost:'₩50,000–70,000', seats:4, book:'Walk-in, or call 02-415-5527 to try for a table; arrive by 17:30', hours:'11:30–22:00 (last order 21:00)', open:[11.5,22], rating:'Polle 4.1 · Michelin Bib Gourmand (2023)', ll:[127.126,37.5102], why:"The Byeokje Galbi family's flagship, where staff grill thick soy-marinated pork rib and hanwoo at your table and you finish with its well-regarded Pyongyang naengmyeon; weekend dinners can mean an hour's wait, but a weekday table around 17:30 is usually quick.", src:'https://polle.com/place/4NrUVe/%EB%B4%89%ED%94%BC%EC%96%91'},
+ {id:'taegeukdang', n:'Taegeukdang (main store)', jp:'태극당 본점', a:'seoul', area:'Jangchung-dong, Jung-gu / Dongguk Univ Stn exit 2', type:'sweets', kind:'Retro bakery & monaka ice cream', price:1, cost:'₩5,000–12,000', seats:4, book:'Walk-in', hours:'08:00–21:00', open:[8,21], rating:'Polle 3.7 · Centennial Shop No. 1', ll:[127.0051,37.5595], why:"Seoul's oldest bakery (1946) still bakes everything at this Jangchung-dong store, and locals come for the monaka ice-cream sandwiches and old-style cream buns in an old-fashioned café hall; it's a quick hop before the Namsan side of N Seoul Tower, and there's also a Taegeukdang at Seoul Station for AREX day.", src:'https://info.koreacharts.com/tour/2721659/contents.html'},
+ {id:'yeongyang-center', n:'Yeongyang Center (main)', jp:'영양센타 본점', a:'seoul', area:'Myeongdong / Myeongdong Stn', type:'casual', kind:'Rotisserie chicken & beer', price:2, cost:'₩15,000–27,000', seats:4, book:'Walk-in', hours:'10:30–22:30', open:[10.5,22.5], rating:'Polle 3.8', ll:[126.9831,37.5611], why:"Roasting whole chickens on electric spits since 1960, it's Seoul's original tongdak-and-beer house and a Myeongdong institution (it does samgyetang too); groups get seated upstairs, and mid-afternoon or after 20:30 is calmest.", src:'https://www.tastekoreanfood.com/eatout/yeongyang-center-myeongdong-koreas-original-tongdak-since-1960'}
+],
+// Book-by checklist. when, what, k (a stop or hub id: only shown when it is on the plan).
+BOOK: [
+ {id:'hotels', when:'2 months out', what:'Book hotels; check K-ETA / e-Arrival Card rules for your dates.'}
+],
+// The default plan: [hub you sleep in, [stop ids], start hour].
 DEF: [
  ['seoul',['arrive','myeongdong'],14],
  ['seoul',['gyeongbok','bukchon','gwangjang','nseoul'],9],
@@ -78,6 +82,4 @@ DEF: [
  ['seoul',['yongsan','lolpark','hongdae'],10],
  ['icn',['flyhome'],8]
 ],
-// [dish, hub or 'any', what it is, where to get it]
-FOODS: [["Korean BBQ (samgyeopsal)","seoul","Thick pork belly grilled at the table, wrapped in lettuce with garlic and ssamjang.","Mapo and Hongdae have whole streets of BBQ spots."],["Bindaetteok","seoul","Crispy mung bean pancakes, fried in front of you.","Gwangjang Market."],["Kalguksu","seoul","Knife-cut noodles in a light broth.","Gwangjang Market, the stall from Street Food: Asia."],["Tteokbokki","seoul","Chewy rice cakes in sweet-spicy red sauce.","Myeongdong street stalls."],["Chimaek","seoul","Korean fried chicken and beer, the classic night out.","Hongdae."],["Hotteok","seoul","Sweet pancake filled with brown sugar and nuts.","Myeongdong or Insadong stalls."]]
 };
