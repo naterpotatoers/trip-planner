@@ -1,0 +1,14 @@
+{
+  "name": "trip-planner",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Map-based, offline trip planner. Open index.html; node is only needed to regenerate map outlines.",
+  "scripts": {
+    "map": "node tools/make-map.js",
+    "start": "npx --yes http-server -c-1 -o ."
+  },
+  "devDependencies": {
+    "topojson-client": "^3.1.0",
+    "world-atlas": "^2.0.2"
+  }
+}
