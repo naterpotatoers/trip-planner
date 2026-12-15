@@ -165,9 +165,10 @@ function bestFit(k) {
 const ideaKeys = () => Object.keys(CAT).filter(k => !isSys(k) && !onPlan(k));
 
 /* ================= maps ================= */
-// Esri World Street Map: English labels, no API key. Dark mode inverts the tiles in CSS.
-const TILES = 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}';
-const TILE_ATTR = 'Tiles &copy; Esri, HERE, Garmin, &copy; OpenStreetMap contributors';
+// Esri Light/Dark Gray Canvas: quiet basemap + a separate label layer, English labels, no API key.
+const TONE = matchMedia('(prefers-color-scheme: dark)').matches ? 'Dark' : 'Light';
+const TILES = ['Base', 'Reference'].map(l => 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_' + TONE + '_Gray_' + l + '/MapServer/tile/{z}/{y}/{x}');
+const TILE_ATTR = 'Tiles &copy; Esri &mdash; Esri, HERE, Garmin, &copy; OpenStreetMap contributors';
 const maps = {};
 const LL = ll => [ll[1], ll[0]];   // our [lon, lat] → Leaflet [lat, lon]
 function mapIn(id) {
@@ -175,7 +176,7 @@ function mapIn(id) {
   if (!window.L) { el.innerHTML = '<p class="nomap">The map needs an internet connection.</p>'; return null; }
   if (!maps[id]) {
     const map = L.map(el, { scrollWheelZoom: false, zoomSnap: .5 });
-    L.tileLayer(TILES, { attribution: TILE_ATTR, maxZoom: 19 }).addTo(map);
+    TILES.forEach((url, i) => L.tileLayer(url, { attribution: i ? '' : TILE_ATTR, maxNativeZoom: 16, maxZoom: 17 }).addTo(map));
     maps[id] = { map, layer: L.layerGroup().addTo(map) };
   }
   const m = maps[id];

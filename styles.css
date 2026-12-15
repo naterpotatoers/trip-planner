@@ -1,5 +1,5 @@
 /* ---------- base ---------- */
-:root{color-scheme:light dark;--bg:light-dark(#fbfaf6,#121417);--card:light-dark(#ffffff,#1b1e22);--ink:light-dark(#17191c,#eceae4);--mute:light-dark(#5d6168,#a3a7ad);--line:light-dark(#e4e1d8,#2c3036);--red:light-dark(#c4553f,#e8907c);--ind:light-dark(#4d62a3,#9db0ee);--sea:light-dark(#cfe2ea,#14262f);--ok:light-dark(#2f6f4f,#7fcca2);--warn:light-dark(#a86400,#f2b65c);--new:light-dark(#eef1fb,#1c2233);--bad:light-dark(#c0271a,#ff7a6b);--warnbg:light-dark(#fff3e0,#2e2414);--badbg:light-dark(#fde8e5,#33191a);--wrap:max(16px,calc((100% - 1200px) / 2))}
+:root{color-scheme:light dark;--bg:light-dark(#fbfaf6,#121417);--card:light-dark(#ffffff,#1b1e22);--ink:light-dark(#17191c,#eceae4);--mute:light-dark(#5d6168,#a3a7ad);--line:light-dark(#e4e1d8,#2c3036);--red:light-dark(#c4553f,#e8907c);--ind:light-dark(#4d62a3,#9db0ee);--mapbg:light-dark(#d4d5d8,#1f2023);--ok:light-dark(#2f6f4f,#7fcca2);--warn:light-dark(#a86400,#f2b65c);--new:light-dark(#eef1fb,#1c2233);--bad:light-dark(#c0271a,#ff7a6b);--warnbg:light-dark(#fff3e0,#2e2414);--badbg:light-dark(#fde8e5,#33191a);--wrap:max(16px,calc((100% - 1200px) / 2))}
 *{box-sizing:border-box;min-width:0}
 html,body{margin:0}
 body{background:var(--bg);color:var(--ink);font:16px/1.5 "Zen Kaku Gothic New",system-ui,sans-serif;overflow-x:clip}
@@ -48,14 +48,13 @@ main{max-width:1232px;margin:0 auto;padding:20px 16px 56px}
 .p-ok{color:var(--ok)}.p-warn{color:var(--warn)}.p-bad{color:var(--bad)}
 
 /* ---------- maps ---------- */
-.map{height:clamp(300px,50vh,480px);border-radius:14px;overflow:hidden;border:1px solid var(--line);background:var(--sea);z-index:0}
+.map{height:clamp(300px,50vh,480px);border-radius:14px;overflow:hidden;border:1px solid var(--line);background:var(--mapbg);z-index:0}
 .nomap{padding:20px;color:var(--mute)}
 .pin{display:grid;place-items:center;border-radius:50%;font:700 12px/1 "Zen Kaku Gothic New",system-ui,sans-serif}
 .pin.num{background:var(--red);color:#fff;border:2px solid #fff;box-shadow:0 1px 4px #0006}
 .pin.trip{background:#fff;border:3px solid var(--ind)}
 .pin.food{background:var(--warn);border:2px solid #fff;border-radius:3px;box-shadow:0 1px 3px #0005}
 .pin.idea{background:#fff;border:2px solid var(--ind)}
-@media(prefers-color-scheme:dark){.map .leaflet-tile-pane{filter:invert(1) hue-rotate(180deg) brightness(.9) contrast(.9)}}
 path.route{stroke:var(--red);stroke-width:3.5}
 path.route.fly{stroke-dasharray:8 8}
 path.spur{stroke:var(--ind);stroke-width:2;stroke-dasharray:5 6}

@@ -49,4 +49,4 @@ Tips:
 - Coordinates are `[longitude, latitude]` everywhere. To get them, right-click a spot in Google Maps; it shows lat, lon, so swap the order.
 - Hours are decimals on a 24-hour clock: `17.5` = 5:30 PM.
 
-Map tiles: Esri World Street Map (data from Esri, HERE, Garmin, OpenStreetMap contributors), drawn with Leaflet.
+Map tiles: Esri Light/Dark Gray Canvas (data from Esri, HERE, Garmin, OpenStreetMap contributors), drawn with Leaflet.
