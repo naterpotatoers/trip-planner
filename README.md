@@ -2,11 +2,11 @@
 
 A trip planner that runs entirely in your browser, with no server, no build step and no accounts. It has five tabs:
 
-- **Overview**: the route as numbered bases on a real map, the big moments (date-locked events, must-sees, tickets to book) and what to see in each city.
-- **Days**: one line per day. Tap a day for its timeline with times, step-by-step travel legs, opening-hour and pacing warnings, a map of the day, food nearby and ideas that fit. **Edit day** lets you move, add and remove stops.
-- **Ideas**: side quests you can filter by city, type, length, evening and no entry fee. Each one shows the day it fits best (closest to a planned stop, lightest load, no new conflicts) and adds there in one tap.
-- **Food**: restaurant picks that locals rate well, chosen to skip viral spots with long lines. Each shows price, seating for 4–5, how to book and which day it's near, with a "Been" checkbox.
-- **Prep**: book-by checklist, logistics tips, budget calculator, and copy/reset for the plan.
+- **Overview**: the trip at a glance: days and nights, PTO and the back-at-work date, cost per person and what's left to book. Then where you sleep (one row per stay, numbered like the route map, with the area to book, est. hotel cost and a Booked checkbox), a cost breakdown, and the must-sees by date. With versions, cards at the top compare them.
+- **Days**: one line per day: where you are, the top 3 stops, and a pace dot (full and rushed days say so). Tap a day for its timeline: each stop is one line (time, length) and opens for its description, hours and links; travel legs open for step-by-step directions. Below it, 3 places to eat nearby. The day map also shows every idea and restaurant within a 30-minute walk (toggle them in its legend; click one for details, or to add an idea to the day), plus stations, temples, shops and parks from the street map. Names show when you zoom in. **Edit day** lets you move, add and remove stops.
+- **Ideas**: side quests as one-line rows, filtered by City and Type dropdowns. **+ Day N** adds one to the day it fits best (closest to a planned stop, lightest load, no new conflicts); tap the row for details or to pick another day. Each city's why-go line opens for its only-here shopping.
+- **Food**: restaurant picks that locals rate well, chosen to skip viral spots with long lines. One line each (dish, price, which day it's near) with a "Been" checkbox; tap for seating, booking, hours and links. Same City and Type dropdowns; the eating tips are folded up at the top.
+- **Prep**: book-by checklist (tap an item for the details), the per-person budget with its assumptions folded away, logistics tips (folded), and copy/reset for the plan.
 
 ## Run it
 
@@ -14,7 +14,8 @@ Double-click `index.html`, or open it in any browser.
 
 - Edits are saved in that browser's localStorage, one save per trip. **Undo** appears in the header after a change; **Prep → Reset** brings back the trip file's default plan.
 - To open a specific trip, use `index.html?trip=seoul-starter` or the picker in the header. Tabs have their own links (`#days`, `#day/4`, `#food`…).
-- Maps use Leaflet with Esri street tiles, so they need an internet connection; everything else works offline.
+- A trip can have several versions of its plan (say a short and a long one). Switch with the second picker in the header or the cards at the top of Overview, or link one with `?v=<id>`. Each version keeps its own saved days; the budget and the checkboxes (booked, been) are shared by all of them. When a version's plan changes in the trip file, the app shows the new plan, with an Undo if you had edited yours.
+- Maps use Leaflet with an OpenFreeMap street map (OpenStreetMap data, drawn by MapLibre; no API key), so they need an internet connection; everything else works offline. If MapLibre can't run, the maps fall back to Esri street tiles.
 - Optional: `npm start` serves the folder at a local URL.
 
 ## Layout
@@ -31,12 +32,15 @@ data/<id>.js      one trip: hubs, legs, stops and ideas, restaurants, bookings, 
 
 Each section of `data/<id>.js` has a comment explaining its fields. In short:
 
-- `HUB`: towns you sleep in or visit, with `ll` and optional `why`, `buy` and `eats` text for the Overview and Food tabs.
+- Top level: `startDate`, `start` (the hub you land in), `airports` (fly-home hubs), and optionally `leaveHome` (the day you fly out, for PTO counts), `party` and `rooms` (the nightly room setup).
+- `HUB`: towns you sleep in or visit, with `ll` and optional `why`, `buy` (Ideas) and `eats` (Food) text, `stay` (the area to book in), `hotel`/`hotelUrl` once booked, and `rooms` to override the trip's.
 - `LEG`: travel between two hubs: hours, mode, fare and how-to steps.
 - `CAT`: every stop and idea, one line each. Fields include name, hub, hours, note, `ll`, `tags`, `rank`, opening hours (`open`), `after`, `at`, `fee`, `closed` days and `dates`.
 - `FOOD`: restaurants, with type, price level, seats, how to book, hours and a source link.
-- `BOOK`: the book-by checklist. An item's `k` hides it until that stop or hub is on the plan.
+- `BOOK`: the book-by checklist. An item's `k` hides it until that stop or hub is on the plan. One item with `stays:1` stands for all hotel stays, which are ticked off in Overview.
 - `DEF`: the default plan: `[hub you sleep in, [stop ids], start hour]` per day.
+- `VERSIONS` (optional): alternative plans, the first being the default. Each has an `id` and a `name` (its dates, PTO and cost are computed), and can replace any top-level field (`title`, `intro`, `DEF`…). `budget` merges one level deep, so `budget:{flights:[…]}` is enough, and `skip:[hub ids]` leaves out hubs that version never visits, with their stops and restaurants.
+- `tips` entries take an optional third item, and `foodTips` entries can be `[text, hub]`: either one is shown only when that hub is in the version.
 
 ## Start a new trip
 
@@ -49,4 +53,4 @@ Tips:
 - Coordinates are `[longitude, latitude]` everywhere. To get them, right-click a spot in Google Maps; it shows lat, lon, so swap the order.
 - Hours are decimals on a 24-hour clock: `17.5` = 5:30 PM.
 
-Map tiles: Esri Light/Dark Gray Canvas (data from Esri, HERE, Garmin, OpenStreetMap contributors), drawn with Leaflet.
+Maps: OpenFreeMap's Liberty style (© OpenMapTiles, data © OpenStreetMap contributors), drawn by MapLibre GL inside Leaflet; fallback tiles © Esri.

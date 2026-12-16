@@ -5,6 +5,23 @@
 const $ = id => document.getElementById(id);
 const TRIP = window.TRIP;
 if (!TRIP) { document.querySelector('main').innerHTML = '<p>No trip data loaded. Check data/trips.js.</p>'; return; }
+// Versions: alternative plans in one trip file, opened with ?v=<id> (the first is the default). A version's fields
+// replace the trip's; budget merges one level deep; skip drops hubs it never visits, with their stops and restaurants.
+const VERS = TRIP.VERSIONS || [];
+const VER = VERS.find(v => v.id === new URLSearchParams(location.search).get('v')) || VERS[0];
+const BASE = { DEF: TRIP.DEF, budget: TRIP.budget };                 // before any version changes them,
+const ALL = { HUB: { ...TRIP.HUB }, CAT: { ...TRIP.CAT } };          // so the other versions can be costed too
+if (VER) {
+  const { id, name, note, skip, budget, ...over } = VER;
+  Object.assign(TRIP, over);
+  if (budget) TRIP.budget = { ...TRIP.budget, ...budget };
+  if (skip) {
+    skip.forEach(a => { delete TRIP.HUB[a]; });
+    for (const k in TRIP.CAT) if (skip.includes(TRIP.CAT[k].a)) delete TRIP.CAT[k];
+    TRIP.FOOD = (TRIP.FOOD || []).filter(f => !skip.includes(f.a));
+  }
+}
+const verUrl = v => { const q = new URLSearchParams(location.search); q.set('v', v); return '?' + q; };
 const { HUB, LEG, CAT, DEF } = TRIP;
 const FOOD = TRIP.FOOD || [], BOOK = TRIP.BOOK || [], TB = TRIP.budget, CUR = TRIP.currency.sym;
 const AIR = new Set(TRIP.airports || []);
@@ -42,31 +59,60 @@ const options = (pairs, v) => pairs.map(([val, text]) => '<option value="' + esc
 const steps = (a, b) => { const o = []; for (let h = a; h <= b; h += .5) o.push(h); return o; };
 const hourOpts = v => options(steps(.5, 10).map(h => [h, dur(h)]), v);
 const chip = ([cls, text]) => '<span class="chip ' + cls + '">' + esc(text) + '</span>';
+const seatsText = f => f.seats >= 5 ? 'Seats 5+' : f.seats >= 4 ? 'Seats 4' : 'Counter seats: split into pairs';
+const openMeta = c => [c.open ? 'open ' + clock(c.open[0]) + '–' + clock(c.open[1]) : '', c.after ? 'best after ' + clock(c.after) : '', c.fee ? '~' + money(c.fee) : '', c.closed ? 'closed ' + c.closed.map(x => WEEK[x]).join('/') : ''].filter(Boolean).join(' · ');
+const ideaMeta = c => [dur(c.h), openMeta(c)].filter(Boolean).join(' · ');
+// A row that opens on tap: a title, one line of facts, and the rest underneath. Without a body it doesn't open.
+// The id keeps it open when the page re-renders.
+const fold = (id, title, facts, body) => {
+  const head = '<span class="t">' + title + '</span>' + (facts ? '<span class="f">' + facts + '</span>' : '');
+  return body ? '<details class="fold" data-id="' + esc(id) + '"><summary>' + head + '</summary><div class="more">' + body + '</div></details>' : '<div class="fold">' + head + '</div>';
+};
 const badges = c => (c.rank === 1 ? '<span class="b must">Must-see</span>' : c.rank === 2 ? '<span class="b great">Great</span>' : '') + (c.rep ? '<span class="b rep">repeat</span>' : '');
 
 /* ================= state ================= */
-const KEY = 'trip-planner:' + TRIP.id + ':v1';
-let uid = 0, hist = [], S = null;
+// With versions, each version saves its own days; the budget and the checkboxes (booked, tried) are shared.
+const KEY0 = 'trip-planner:' + TRIP.id + ':v1', verKey = id => 'trip-planner:' + TRIP.id + ':' + id + ':v1';
+const KEY = VER ? verKey(VER.id) : KEY0, SKEY = VER ? 'trip-planner:' + TRIP.id + ':shared:v1' : '';
+const SIG = JSON.stringify(DEF);   // the trip file's plan, to notice when it changes
+let uid = 0, hist = [], S = null, replaced = false;
 const newStop = k => ({ id: 's' + (++uid), k, n: CAT[k].n, a: CAT[k].a, h: CAT[k].h });
-const freshPlan = () => ({ days: DEF.map(([sleep, ks, st]) => ({ sleep, st, stops: ks.filter(k => CAT[k]).map(newStop) })) });
-try { const saved = JSON.parse(localStorage.getItem(KEY)); if (saved && saved.days) S = saved; } catch (e) {}
-if (!S) S = freshPlan();
+const freshPlan = () => ({ sig: SIG, edited: false, days: DEF.map(([sleep, ks, st]) => ({ sleep, st, stops: ks.filter(k => CAT[k]).map(newStop) })) });
+const loadJSON = key => { try { return JSON.parse(localStorage.getItem(key)); } catch (e) { return null; } };
+const loadSaved = key => { const v = loadJSON(key); return v && v.days ? v : null; };
+const keepOf = x => ({ b: x.b, tried: x.tried, booked: x.booked });   // what survives a reset: budget and checkboxes
+S = loadSaved(KEY);
+if (!S) { const old = KEY !== KEY0 && loadSaved(KEY0); S = Object.assign(freshPlan(), old ? keepOf(old) : {}); }   // first open of a version: carry ticks over
+else if (!S.sig) S.sig = SIG;   // saved before plans were signed: keep it as is
+else if (S.sig !== SIG) {       // the trip file's plan changed since this was saved: show the new one; if you had edited yours, Undo brings it back
+  if (S.edited !== false) { hist.push(JSON.stringify({ ...S, sig: SIG })); replaced = true; }
+  S = Object.assign(freshPlan(), keepOf(S));
+}
+const shared = SKEY && loadJSON(SKEY);
+if (shared) Object.assign(S, keepOf(shared));
 S.days.forEach(d => { d.stops = d.stops.filter(s => s.k === 'custom' || CAT[s.k]); });   // drop stops removed from the trip file
 uid = Math.max(uid, ...S.days.flatMap(d => d.stops.map(s => +s.id.slice(1) || 0)));
 S.tried = S.tried || {}; S.booked = S.booked || {};
 for (const k in S.tried) if (/^\d+$/.test(k)) delete S.tried[k];                     // old index-based food ticks
-const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} };
-const change = fn => { hist.push(JSON.stringify(S)); if (hist.length > 40) hist.shift(); fn(); save(); render(); };
-const ui = { edit: false, ideaCity: 'all', ideaTag: 'all', ideaFlags: new Set(), foodCity: 'all', foodType: 'all', foodFlags: new Set() };
+const save = () => {
+  try {
+    if (!SKEY) return localStorage.setItem(KEY, JSON.stringify(S));
+    localStorage.setItem(SKEY, JSON.stringify(keepOf(S)));
+    localStorage.setItem(KEY, JSON.stringify({ sig: S.sig, edited: S.edited, days: S.days }));
+  } catch (e) {}
+};
+if (replaced || (SKEY && !shared)) save();
+const change = fn => { hist.push(JSON.stringify(S)); if (hist.length > 40) hist.shift(); S.edited = true; fn(); save(); render(); };
+const ui = { edit: false, ideaCity: 'all', ideaTag: 'all', foodCity: 'all', foodType: 'all', mapFood: true, mapIdeas: true };
 
 /* ================= schedule ================= */
 function leg(a, b) {
   const L = LEG[a + '|' + b] || LEG[b + '|' + a];
   if (L) return L;
-  const d = km(HUB[a].ll, HUB[b].ll) * 1.3;
+  const d = km(ALL.HUB[a].ll, ALL.HUB[b].ll) * 1.3;
   return { t: Math.round((d / 140 + .6) * 4) / 4, m: 'Train', est: 1, how: ['No route stored for this pair; this is a rough estimate from distance. Check Google Maps or Navitime.'] };
 }
-const fare = (a, b) => leg(a, b).fare ?? Math.round(km(HUB[a].ll, HUB[b].ll) * 1.3 * (TRIP.currency.perKm || 25) / 100) * 100;
+const fare = (a, b) => leg(a, b).fare ?? Math.round(km(ALL.HUB[a].ll, ALL.HUB[b].ll) * 1.3 * (TRIP.currency.perKm || 25) / 100) * 100;
 const fromHub = i => i ? S.days[i - 1].sleep : TRIP.start;
 
 // Times, travel legs and warnings for one day. Pass a modified copy as d to test a change.
@@ -165,30 +211,73 @@ function bestFit(k) {
 }
 const ideaKeys = () => Object.keys(CAT).filter(k => !isSys(k) && !onPlan(k));
 
+// Hotel stays in trip order, each with a booking id: 'stay-kyoto', or 'stay-kyoto-2' for a second stay there.
+function stays() {
+  const seen = {};
+  return segments().filter(s => !AIR.has(s.hub)).map(s => { seen[s.hub] = (seen[s.hub] || 0) + 1; return { ...s, id: 'stay-' + s.hub + (seen[s.hub] > 1 ? '-' + seen[s.hub] : '') }; });
+}
+// The book-by list for this plan. An item with stays stands for every hotel stay, ticked off one by one in Overview.
+const bookings = () => { const st = stays(); return BOOK.filter(relevant).map(b => b.stays ? { ...b, st, left: st.filter(s => !S.booked[s.id]).length } : { ...b, left: S.booked[b.id] ? 0 : 1 }); };
+// Time off for a plan of n days: weekdays from leaving home through the flight back (flights home land the same
+// day), and the next workday.
+function away(n) {
+  if (!TRIP.leaveHome) return null;
+  const [y, m, d] = TRIP.leaveHome, x = new Date(y, m - 1, d), end = dateOf(n - 1), back = dateOf(n);
+  let pto = 0;
+  for (; x <= end; x.setDate(x.getDate() + 1)) if (x.getDay() % 6) pto++;
+  while (!(back.getDay() % 6)) back.setDate(back.getDate() + 1);
+  return { pto, back };
+}
+// Another version's days: its saved plan if that is still for the plan in the trip file, else that plan.
+function verDays(v) {
+  const def = v.DEF || BASE.DEF, saved = loadSaved(verKey(v.id));
+  if (saved && (!saved.sig || saved.sig === JSON.stringify(def))) return saved.days;
+  return def.map(([sleep, ks]) => ({ sleep, stops: ks.filter(k => ALL.CAT[k]).map(k => ({ k, a: ALL.CAT[k].a })) }));
+}
+
 /* ================= maps ================= */
-// Esri Light/Dark Gray Canvas: quiet basemap + a separate label layer, English labels, no API key.
-const TONE = matchMedia('(prefers-color-scheme: dark)').matches ? 'Dark' : 'Light';
-const TILES = ['Base', 'Reference'].map(l => 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_' + TONE + '_Gray_' + l + '/MapServer/tile/{z}/{y}/{x}');
-const TILE_ATTR = 'Tiles &copy; Esri &mdash; Esri, HERE, Garmin, &copy; OpenStreetMap contributors';
+// Basemap: OpenFreeMap's Liberty style, from OpenStreetMap data, with stations, temples, shops and parks labeled in
+// romanized + local script. MapLibre draws it inside Leaflet; no API key. Without MapLibre or WebGL: Esri street tiles.
+// (Esri's Gray Canvas has blank tiles at zoom 11-12 in parts of Japan, and its street map stops at zoom 13 in Korea.)
+const STYLE = 'https://tiles.openfreemap.org/styles/liberty';
+const OFM_ATTR = '<a href="https://openfreemap.org" target="_blank" rel="noopener">OpenFreeMap</a> &copy; <a href="https://www.openmaptiles.org/" target="_blank" rel="noopener">OpenMapTiles</a> Data from <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>';
+const ESRI = 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}';
+const ESRI_ATTR = 'Tiles &copy; Esri &mdash; Esri, HERE, Garmin, &copy; OpenStreetMap contributors';
+function base(map) {
+  let gl = null;
+  try { if (L.maplibreGL && window.maplibregl) { gl = L.maplibreGL({ style: STYLE, attribution: OFM_ATTR }).addTo(map); return; } }
+  catch (e) { if (gl) try { map.removeLayer(gl); } catch (x) {} }
+  L.tileLayer(ESRI, { attribution: ESRI_ATTR, maxNativeZoom: 16, maxZoom: 17 }).addTo(map);
+}
 const maps = {};
 const LL = ll => [ll[1], ll[0]];   // our [lon, lat] → Leaflet [lat, lon]
 function mapIn(id) {
   const el = $(id);
   if (!window.L) { el.innerHTML = '<p class="nomap">The map needs an internet connection.</p>'; return null; }
   if (!maps[id]) {
-    const map = L.map(el, { scrollWheelZoom: false, zoomSnap: .5 });
-    TILES.forEach((url, i) => L.tileLayer(url, { attribution: i ? '' : TILE_ATTR, maxNativeZoom: 16, maxZoom: 17 }).addTo(map));
-    maps[id] = { map, layer: L.layerGroup().addTo(map) };
+    const map = L.map(el, { scrollWheelZoom: false, zoomSnap: .5, zoomControl: false });
+    L.control.zoom({ position: 'bottomright' }).addTo(map);   // top corners: the legend, and room for popups
+    base(map);
+    map.on('zoomend', () => el.classList.toggle('near', map.getZoom() >= 15));   // pin names show when zoomed in
+    // Popup buttons are handled here, and stopped so the page's click handler doesn't run them a second time.
+    map.on('popupopen', e => e.popup.getElement().querySelectorAll('button[data-act]').forEach(b => { b.onclick = ev => { ev.stopPropagation(); act(b); }; }));
+    maps[id] = { map, layer: L.layerGroup().addTo(map), food: L.layerGroup(), ideas: L.layerGroup() };
   }
   const m = maps[id];
-  m.layer.clearLayers();
+  [m.layer, m.food, m.ideas].forEach(g => g.clearLayers());
   m.map.invalidateSize();   // the view may just have been unhidden
   return m;
 }
-function pin(m, ll, cls, html, tip) {
-  const size = cls === 'num' ? 26 : 14;
-  const mk = L.marker(LL(ll), { icon: L.divIcon({ className: 'pin ' + cls, html: html == null ? '' : String(html), iconSize: [size, size] }), keyboard: false }).addTo(m.layer);
-  if (tip) mk.bindTooltip(tip, { direction: 'top', offset: [0, -size / 2] });
+// A marker. o: to (layer group), label (name shown when zoomed in or hovered), popup (html), z (stack above others).
+function pin(m, ll, cls, html, tip, o = {}) {
+  const size = cls === 'num' ? 26 : 16;
+  const mk = L.marker(LL(ll), { icon: L.divIcon({ className: 'pin ' + cls, html: html == null ? '' : String(html), iconSize: [size, size] }), keyboard: false, zIndexOffset: o.z || 0 }).addTo(o.to || m.layer);
+  if (o.label) {
+    mk.bindTooltip(o.label, { permanent: true, direction: 'right', offset: [size / 2, 0], className: 'lbl' });
+    const show = on => () => { const t = mk.getTooltip() && mk.getTooltip().getElement(); if (t) t.classList.toggle('on', on); };
+    mk.on('mouseover', show(true)).on('mouseout', show(false));
+  } else if (tip) mk.bindTooltip(tip, { direction: 'top', offset: [0, -size / 2] });
+  if (o.popup) mk.bindPopup(o.popup, { maxWidth: 300, minWidth: 220, autoPanPaddingTopLeft: [12, 56], autoPanPaddingBottomRight: [56, 24] });
   return mk;
 }
 function line(m, pts, cls, tip) {
@@ -207,14 +296,16 @@ function drawRouteMap() {
   segs.forEach((s, n) => {
     if (n) { const a = segs[n - 1].hub; line(m, [HUB[a].ll, HUB[s.hub].ll], leg(a, s.hub).m === 'Flight' ? 'route fly' : 'route'); }
   });
-  S.days.forEach((d, i) => d.stops.forEach(s => {
-    if (bases.has(s.a) || AIR.has(s.a)) return;
-    const from = fromHub(i), key = from + '|' + s.a;
-    if (spurs.has(key) || AIR.has(from)) return;
-    spurs.add(key);
-    line(m, [HUB[from].ll, HUB[s.a].ll], 'spur');
-    pts.push(HUB[s.a].ll);
-    pin(m, HUB[s.a].ll, 'trip', '', esc(short(s.a)) + ' · day trip').on('click', () => { location.hash = '#day/' + i; });
+  // Day trips: a dashed spur from where you set off that day (Nagoya for Toyota City, even on the day you move from Tokyo).
+  const pinned = new Set();
+  S.days.forEach((d, i) => dayInfo(i).legs.forEach(({ from, to }) => {
+    if (bases.has(to) || AIR.has(to) || AIR.has(from) || spurs.has(from + '|' + to)) return;
+    spurs.add(from + '|' + to);
+    line(m, [HUB[from].ll, HUB[to].ll], 'spur');
+    if (pinned.has(to)) return;
+    pinned.add(to);
+    pts.push(HUB[to].ll);
+    pin(m, HUB[to].ll, 'trip', '', esc(short(to)) + ' · day trip').on('click', () => { location.hash = '#day/' + i; });
   }));
   segs.forEach((s, n) => {
     pts.push(HUB[s.hub].ll);
@@ -223,82 +314,134 @@ function drawRouteMap() {
   fit(m, pts, 9);
 }
 
-function drawDayMap(i, food, ideas) {
+// Popups for the day map.
+const stopPop = (s, c, j, at) => '<b>' + (j + 1) + '. ' + esc(s.n) + '</b>' + badges(c) + '<p class="meta">' + (c.at != null ? clock(at) + ' sharp' : '~' + clock(at)) + ' · ' + dur(s.h) + '</p>' +
+  (c.d ? '<p>' + esc(c.d) + '</p>' : '') + '<p class="meta">' + ext(stopMap(s.n, s.a, c.ll), 'map') + ' · ' + ext(photosUrl(s.n + ' ' + hubName(s.a)), 'photos') + '</p>';
+const foodPop = f => '<b>' + esc(f.n) + '</b>' + (f.jp ? ' <span class="meta">' + esc(f.jp) + '</span>' : '') +
+  '<p>' + esc(f.kind) + (f.cost ? ' · ' + esc(f.cost) : '') + '</p>' + (f.why ? '<p class="meta">' + esc(f.why) + '</p>' : '') +
+  '<p class="meta">' + [esc(f.area), seatsText(f), esc(f.book), esc(f.hours), f.closed && f.closed.length ? 'closed ' + f.closed.map(x => WEEK[x]).join('/') : ''].filter(Boolean).join(' · ') + '</p>' +
+  '<p class="meta">' + (f.dist != null ? walkText(f.dist) + ' from your stops · ' : '') + ext(mapsUrl((f.jp || f.n) + ' ' + hubName(f.a)), 'Google Maps') + (S.tried[f.id] ? ' · ✓ Been' : '') + '</p>';
+const ideaPop = (i, x) => {
+  const c = CAT[x.k];
+  return '<b>' + esc(c.n) + '</b>' + badges(c) + (c.d ? '<p>' + esc(c.d) + '</p>' : '') + '<p class="meta">' + ideaMeta(c) + '</p>' +
+    '<p class="fit">' + (x.ok ? walkText(x.dist) + ' from your stops · day becomes ' + dur(x.tot) + ' (' + pace(x.tot)[0] + ')' : 'Clashes with this day’s times as planned; check the timeline if you add it.') + '</p>' +
+    '<p class="pbtn"><button type="button" data-act="addk" data-k="' + x.k + '" data-d="' + i + '">Add to Day ' + (i + 1) + '</button>' + ext(stopMap(c.n, c.a, c.ll), 'map') + ext(photosUrl(c.n + ' ' + hubName(c.a)), 'photos') + '</p>';
+};
+
+function drawDayMap(i, I, picks) {
   const m = mapIn('day-map');
   if (!m) return;
   const d = S.days[i], pts = [];
   let prev = null;
-  d.stops.forEach((s, j) => {
+  d.stops.forEach(s => {
     const c = CAT[s.k];
     if (!c || !c.ll) { prev = null; return; }
     if (prev && prev.a === s.a) { const w = walkMin(prev.ll, c.ll); line(m, [prev.ll, c.ll], w <= 45 ? 'walk' : 'hop', walkText(w)); }
     pts.push(c.ll);
     prev = { a: s.a, ll: c.ll };
   });
-  food.forEach(f => pin(m, f.ll, 'food', '', esc(f.n)));
-  ideas.forEach(x => pin(m, CAT[x.k].ll, 'idea', '', esc(CAT[x.k].n) + ' (idea)'));
-  d.stops.forEach((s, j) => { const c = CAT[s.k]; if (c && c.ll) pin(m, c.ll, 'num', j + 1, esc(s.n)); });
-  fit(m, pts.length ? pts : [HUB[AIR.has(d.sleep) ? fromHub(i) : d.sleep].ll], pts.length ? 15 : 11);
+  picks.food.forEach(f => pin(m, f.ll, 'food', '', '', { to: m.food, label: esc(f.n), popup: foodPop(f) }));
+  picks.ideas.forEach(x => pin(m, CAT[x.k].ll, 'idea', '<i></i>', '', { to: m.ideas, label: esc(label(CAT[x.k].n)), popup: ideaPop(i, x) }));
+  d.stops.forEach((s, j) => { const c = CAT[s.k]; if (c && c.ll) pin(m, c.ll, 'num', j + 1, '', { label: esc(label(s.n)), popup: stopPop(s, c, j, I.tm[j][0]), z: 1000 }); });
+  const show = () => [['food', 'mapFood'], ['ideas', 'mapIdeas']].forEach(([g, f]) => { if (ui[f]) m[g].addTo(m.map); else m.map.removeLayer(m[g]); });
+  show();
+  // Legend with Food / Ideas toggles, top right of the map.
+  if (!m.legend) {
+    m.legend = L.control({ position: 'topright' });
+    m.legend.onAdd = () => {
+      const el = L.DomUtil.create('div', 'legend');
+      L.DomEvent.disableClickPropagation(el);
+      el.addEventListener('click', e => {
+        const b = e.target.closest('button[data-g]');
+        if (!b) return;
+        const f = b.dataset.g === 'food' ? 'mapFood' : 'mapIdeas';
+        ui[f] = !ui[f]; b.setAttribute('aria-pressed', ui[f]); show();
+      });
+      return el;
+    };
+    m.legend.addTo(m.map);
+  }
+  const btn = (g, f, name, n, sw) => '<button type="button" data-g="' + g + '" aria-pressed="' + ui[f] + '"' + (n ? '' : ' disabled') + '>' + sw + name + ' ' + n + '</button>';
+  m.legend.getContainer().innerHTML = '<span><i class="pin num"></i>Stops</span>' +
+    btn('food', 'mapFood', 'Food', picks.food.length, '<i class="pin food"></i>') + btn('ideas', 'mapIdeas', 'Ideas', picks.ideas.length, '<i class="pin idea"><i></i></i>');
+  fit(m, pts.length ? pts : [HUB[AIR.has(d.sleep) ? fromHub(i) : d.sleep].ll], pts.length ? 15 : 13);
 }
 
 /* ================= views ================= */
 const VIEWS = { overview: renderOverview, days: renderDays, day: renderDay, ideas: renderIdeas, food: renderFood, prep: renderPrep };
 
 function renderOverview() {
-  const segs = segments(), stays = segs.filter(s => !AIR.has(s.hub));
+  const st = stays(), N = S.days.length, nights = S.days.filter(d => !AIR.has(d.sleep)).length;
+  const C = costOf(S.days, TB.flights), A = away(N), left = bookings().filter(b => b.left);
+  const toBook = left.reduce((t, b) => t + b.left, 0), hotelsLeft = left.filter(b => b.stays).reduce((t, b) => t + b.left, 0);
   let travel = 0;
   S.days.forEach((_, i) => { travel += dayInfo(i).tr; });
-  const plan = [];
-  S.days.forEach((d, i) => d.stops.forEach(s => { if (CAT[s.k] && !isSys(s.k)) plan.push({ s, c: CAT[s.k], i }); }));
-  const hubs = hubOrder().filter(a => plan.some(p => p.s.a === a));
-  const due = BOOK.filter(b => relevant(b) && !S.booked[b.id]).length;
-  let n = 0;
-  const route = '<ol class="route">' + segs.map(s => AIR.has(s.hub)
-    ? '<li class="fly"><a href="#day/' + s.from + '">✈ Fly home <small>' + md(dateOf(s.from)) + '</small></a></li>'
-    : '<li><a href="#day/' + s.from + '"><b>' + (++n) + '</b>' + esc(short(s.hub)) + ' <small>' + span(s.from, s.to) + ' · ' + plural(s.to - s.from + 1, 'night') + '</small></a></li>').join('') + '</ol>';
-  $('ov-top').innerHTML = (TRIP.intro ? '<p class="lede">' + esc(TRIP.intro) + '</p>' : '') +
-    '<p class="stats">' + [[S.days.length, 'day'], [new Set(stays.map(s => s.hub)).size, 'base'], [hubs.length, 'place']].map(([v, w]) => '<span><b>' + v + '</b>' + (v === 1 ? w : w + 's') + '</span>').join('') + '<span><b>~' + Math.round(travel) + 'h</b>getting around</span></p>' + route;
+
+  const versions = VERS.length > 1 ? '<nav class="versions" aria-label="Plan versions">' + VERS.map(v => {
+    const days = v === VER ? S.days : verDays(v), c = v === VER ? C : costOf(days, (v.budget && v.budget.flights) || BASE.budget.flights), a = away(days.length);
+    return '<a href="' + esc(verUrl(v.id)) + '#overview"' + (v === VER ? ' aria-current="true"' : '') + '><b>' + esc(v.name || v.id) + '</b>' +
+      '<small>' + span(0, days.length - 1) + ' · ' + plural(days.length, 'day') + ' · ~' + usd(c.total) + ' each</small>' + (a ? '<small>' + plural(a.pto, 'PTO day') + ' · back ' + dayName(a.back) + '</small>' : '') + '</a>';
+  }).join('') + '</nav>' : '';
+  const tile = (label, value, sub, href) => (href ? '<a class="tile" href="' + href + '">' : '<div class="tile">') + '<span>' + label + '</span><b>' + value + '</b>' + (sub ? '<small>' + sub + '</small>' : '') + (href ? '</a>' : '</div>');
+  $('ov-top').innerHTML = versions + (TRIP.intro ? '<p class="lede">' + esc(TRIP.intro) + '</p>' : '') + '<div class="glance">' +
+    tile('Trip', plural(N, 'day'), plural(nights, 'night') + ' in ' + plural(new Set(st.map(s => s.hub)).size, 'place') + ' · ' + span(0, N - 1)) +
+    (A ? tile('Time off', plural(A.pto, 'PTO day'), 'Back at work ' + dayName(A.back)) : '') +
+    tile('Cost per person', '~' + usd(C.total), 'All in, with flights', '#prep') +
+    tile('Still to book', toBook ? String(toBook) : 'Done', toBook ? (hotelsLeft ? plural(hotelsLeft, 'hotel stay') + (toBook > hotelsLeft ? ', ' + plural(toBook - hotelsLeft, 'other booking') : '') : 'Tickets, seats and forms') : 'Everything is booked', '#prep') + '</div>';
+
+  // Where you sleep: one row per stay (numbered like the map), then the flight home.
+  const rooms = TRIP.rooms ? ' · ' + esc(TRIP.rooms) + ' a night' : '';
+  const stayRow = (s, j) => {
+    const h = HUB[s.hub], n = s.to - s.from + 1, from = j ? st[j - 1].hub : TRIP.start, L = from !== s.hub && leg(from, s.hub);
+    const how = j || L ? esc(L.m) + ' ' + dur(L.t) + ' from ' + esc(short(from)) : '✈ Land Day 1';
+    const where = h.hotel ? '🏨 ' + (h.hotelUrl ? ext(h.hotelUrl, esc(h.hotel)) : esc(h.hotel)) : h.stay ? 'Stay: ' + esc(h.stay) : '';
+    const done = !!S.booked[s.id];
+    return '<li class="stay' + (done ? ' done' : '') + '"><span class="num">' + (j + 1) + '</span>' +
+      '<div class="sw"><a href="#day/' + s.from + '">' + esc(hubName(s.hub)) + '</a> <span class="meta">' + span(s.from, s.to) + ' · ' + plural(n, 'night') + '</span>' +
+      '<small>' + how + (where ? ' · ' + where : '') + (h.rooms ? ' · ' + esc(h.rooms) : '') + '</small></div>' +
+      '<span class="pp" title="Hotel, per person">~' + usd(n * rateOf(s.hub)) + '<small>each</small></span>' +
+      '<label class="bk"><input type="checkbox" data-book="' + s.id + '"' + (done ? ' checked' : '') + '> Booked</label></li>';
+  };
+  const last = S.days.length - 1, out = AIR.has(S.days[last].sleep) ? S.days[last].sleep : null;
+  const flyRow = out ? '<li class="stay fly"><span class="num">✈</span><div class="sw"><a href="#day/' + last + '">Fly home</a> <span class="meta">' + dayName(dateOf(last)) + '</span>' +
+    '<small>From ' + esc(hubName(out)) + (st.length ? ' · ' + esc(leg(st[st.length - 1].hub, out).m) + ' ' + dur(leg(st[st.length - 1].hub, out).t) + ' from ' + esc(short(st[st.length - 1].hub)) : '') + '</small></div></li>' : '';
+  $('ov-stays').innerHTML = '<h2>Where you sleep</h2><p class="meta sub">' + (TRIP.party ? TRIP.party + ' of you' : plural(st.length, 'stay')) + rooms + ' · ~' + Math.round(travel) + 'h getting around in all</p>' +
+    '<ol class="panel stays">' + st.map(stayRow).join('') + flyRow + '</ol>';
   drawRouteMap();
 
-  const moments = plan.filter(p => p.c.rank === 1).map(({ s, c, i }) => {
+  // What it costs, and the must-sees with their dates and bookings.
+  const musts = [];
+  S.days.forEach((d, i) => d.stops.forEach(s => { const c = CAT[s.k]; if (c && c.rank === 1 && !c.sys) musts.push({ s, c, i }); }));
+  const must = ({ s, c, i }) => {
     const chips = [];
     if (c.dates) chips.push(['hot', 'Only ' + c.dates.map(x => md(fromIso(x))).join(' & ')]);
     if (c.at != null) chips.push(['', 'Starts ' + clock(c.at)]);
     BOOK.filter(b => b.k === s.k).forEach(b => chips.push(S.booked[b.id] ? ['ok', 'Booked ✓'] : ['warn', 'Book: ' + b.when]));
-    return '<a class="card moment" href="#day/' + i + '"><span class="when">' + dayName(dateOf(i)) + ' · Day ' + (i + 1) + ' · ' + esc(short(s.a)) + '</span><b>' + esc(s.n) + '</b>' +
-      (c.d ? '<p>' + esc(c.d) + '</p>' : '') + (chips.length ? '<span class="chips">' + chips.map(chip).join('') + '</span>' : '') + '</a>';
-  });
-  const cities = hubs.map(a => {
-    const h = HUB[a], ps = plan.filter(p => p.s.a === a && p.c.rank !== 1);
-    const great = ps.filter(p => p.c.rank === 2), rest = ps.filter(p => !p.c.rank);
-    return '<div class="card city"><h3>' + esc(h.n) + '<small>' + daysText(daysIn(a)) + '</small></h3>' + (h.why ? '<p>' + esc(h.why) + '</p>' : '') +
-      (great.length ? '<ul>' + great.map(p => '<li><a href="#day/' + p.i + '">' + esc(p.s.n) + '</a></li>').join('') + '</ul>' : '') +
-      (rest.length ? '<p class="also">Also: ' + rest.map(p => esc(label(p.s.n))).join(', ') + '</p>' : '') +
-      (h.buy ? '<p class="buy"><b>Only here:</b> ' + esc(h.buy) + '</p>' : '') + '</div>';
-  });
-  $('ov-body').innerHTML = (due ? '<p class="duebar"><a href="#prep">' + plural(due, 'booking') + ' still to make →</a></p>' : '') +
-    (moments.length ? '<h2>Big moments</h2><div class="grid">' + moments.join('') + '</div>' : '') +
-    '<h2>Places to see</h2><div class="grid">' + cities.join('') + '</div>';
+    return '<li><a href="#day/' + i + '"><span class="when">' + dayName(dateOf(i)) + '</span><span><b>' + esc(s.n) + '</b> <span class="meta">' + esc(short(s.a)) + '</span></span>' +
+      (chips.length ? '<span class="chips">' + chips.map(chip).join('') + '</span>' : '') + '</a></li>';
+  };
+  $('ov-body').innerHTML = '<div class="ovcols"><section><h2>What it costs</h2><div class="panel"><p class="sum"><b>~' + usd(C.total) + '</b> per person · ' + landed(C) + '</p>' + costBars(C.rows) +
+    '<p class="meta">Hotels assume ' + (TRIP.rooms ? esc(TRIP.rooms) : 'shared rooms') + '. <a href="#prep">Change the assumptions in Prep →</a></p></div></section>' +
+    (musts.length ? '<section><h2>Don’t miss</h2><ul class="panel musts">' + musts.map(must).join('') + '</ul></section>' : '') + '</div>';
 }
 
 function renderDays() {
   const row = i => {
     const d = S.days[i], I = dayInfo(i), [pl, pc] = pace(I.tot);
     const stops = d.stops.filter(s => !isSys(s.k)).sort((a, b) => ((CAT[a.k] || {}).rank || 3) - ((CAT[b.k] || {}).rank || 3));
-    const top = stops.slice(0, 3).map(s => (CAT[s.k] || {}).rank === 1 ? '<b>★ ' + esc(label(s.n)) + '</b>' : esc(label(s.n))).join(' · ') + (stops.length > 3 ? ' · +' + (stops.length - 3) + ' more' : '');
-    const big = I.legs.slice().sort((a, b) => b.L.t - a.L.t)[0];
-    const move = big && big.L.t >= .75 ? '<span class="mv">' + esc(big.L.m) + ' ' + dur(big.L.t) + ' → ' + esc(short(big.to)) + '</span>' : '';
+    const top = stops.slice(0, 3).map(s => ((CAT[s.k] || {}).rank === 1 ? '★ ' : '') + esc(label(s.n))).join(' · ') + (stops.length > 3 ? ' +' + (stops.length - 3) : '');
     const sysOnly = d.stops.filter(s => isSys(s.k)).map(s => esc(s.n)).join(' · ');
+    // A comfortable day shows only a green dot; full and rushed days say so.
     return '<a class="dayrow" href="#day/' + i + '"><span class="dd">' + dayName(dateOf(i)) + '<small>Day ' + (i + 1) + '</small></span>' +
-      '<span class="what"><b>' + esc(place(i)) + '</b><span>' + (top || sysOnly) + '</span>' + move + '</span>' +
-      '<span class="pace ' + pc + '">' + pl + (I.w.length ? ' · ⚠ ' + I.w.length : '') + '</span></a>';
+      '<span class="what"><b>' + esc(place(i)) + '</b><span>' + (top || sysOnly) + '</span></span>' +
+      '<span class="pace ' + pc + '" title="' + pl + ' · ' + dur(I.tot) + '">' + (pc === 'p-ok' ? '<span class="vh">' + pl + '</span>' : pl) + (I.w.length ? ' ⚠' + I.w.length : '') + '</span></a>';
   };
   $('v-days').innerHTML = segments().map(seg => {
     let html = '<h2 class="seg">' + (AIR.has(seg.hub) ? 'Fly home' : esc(hubName(seg.hub)) + '<small>' + span(seg.from, seg.to) + ' · ' + plural(seg.to - seg.from + 1, 'night') + '</small>') + '</h2>';
     for (let i = seg.from; i <= seg.to; i++) html += row(i);
     return html;
   }).join('') +
-  '<div class="rowbtns"><button type="button" data-act="addday">+ Add a day</button>' + (S.days.length > 1 ? '<button type="button" data-act="delday">Remove the last day</button>' : '') + '</div>';
+  '<p class="textbtns"><button type="button" data-act="addday">+ Add a day</button>' + (S.days.length > 1 ? '<button type="button" data-act="delday">Remove the last day</button>' : '') + '</p>';
 }
 
 function nearbyFood(i) {
@@ -308,39 +451,45 @@ function nearbyFood(i) {
   const home = AIR.has(d.sleep) ? fromHub(i) : d.sleep;
   return near.length ? near.slice(0, 4) : open.filter(f => f.a === home).slice(0, 4);
 }
-function couldAdd(i) {
-  const hubs = dayHubs(i);
-  return ideaKeys().filter(k => CAT[k].ll && hubs.has(CAT[k].a)).map(k => ({ k, ...tryAdd(i, k) }))
-    .filter(x => x.ok && x.walk != null && x.walk <= 30).sort((a, b) => a.walk - b.walk).slice(0, 4);
+// For the day map: every idea not on the plan and every restaurant within a 30-min walk of the day's stops, skipping
+// what's closed (or not on) that day. With no mapped stops, the restaurants where you sleep.
+function nearbyPicks(i) {
+  const d = S.days[i], hubs = dayHubs(i), ds = iso(dateOf(i)), pts = d.stops.map(s => CAT[s.k] && CAT[s.k].ll).filter(Boolean);
+  if (!pts.length) return { food: nearbyFood(i), ideas: [] };
+  const dist = ll => Math.min(...pts.map(p => walkMin(p, ll)));
+  const food = FOOD.filter(f => f.ll && hubs.has(f.a) && !closedOn(f, i)).map(f => ({ ...f, dist: dist(f.ll) })).filter(f => f.dist <= 30);
+  const ideas = ideaKeys().filter(k => { const c = CAT[k]; return c.ll && hubs.has(c.a) && !closedOn(c, i) && (!c.dates || c.dates.includes(ds)); })
+    .map(k => ({ k, dist: dist(CAT[k].ll) })).filter(x => x.dist <= 30).map(x => ({ ...tryAdd(i, x.k), ...x }));
+  return { food, ideas };
 }
 
 function renderDay(i) {
   i = Math.min(Math.max(0, i), S.days.length - 1);
   const d = S.days[i], I = dayInfo(i), [pl, pc] = pace(I.tot), N = S.days.length;
-  const pa = Math.min(100, I.act / 14 * 100), pt = Math.min(100 - pa, I.tr / 14 * 100);
-  const food = nearbyFood(i), ideas = couldAdd(i);
+  const food = nearbyFood(i).slice(0, 3), picks = nearbyPicks(i);
   $('day-head').innerHTML = '<nav class="daynav"><a href="#days">← All days</a><span>' +
     (i > 0 ? '<a href="#day/' + (i - 1) + '">‹ Day ' + i + '</a>' : '') + (i < N - 1 ? '<a href="#day/' + (i + 1) + '">Day ' + (i + 2) + ' ›</a>' : '') + '</span></nav>' +
-    '<div class="dtitle"><h2>' + dayName(dateOf(i)) + '<span>Day ' + (i + 1) + ' of ' + N + ' · ' + esc(place(i)) + '</span></h2>' +
+    '<div class="dtitle"><h2>' + dayName(dateOf(i)) + '<span>Day ' + (i + 1) + ' · ' + esc(place(i)) + '</span></h2>' +
     '<button type="button" id="edit" data-act="edit" aria-pressed="' + ui.edit + '">' + (ui.edit ? 'Done editing' : 'Edit day') + '</button></div>' +
-    '<div class="load"><div class="tr"><div class="a" style="width:' + pa + '%"></div><div class="t" style="width:' + pt + '%"></div></div><b class="pace ' + pc + '">' + pl + ' · ' + dur(I.tot) + '</b></div>' +
-    '<p class="meta">' + clock(I.t0) + ' – ' + clock(I.end) + ' · ' + dur(I.act) + ' doing things · ' + dur(I.tr) + ' getting around</p>' +
+    '<p class="dmeta">' + clock(I.t0) + ' – ' + clock(I.end) + ' · ' + dur(I.tr) + ' getting around <span class="pace ' + pc + '" title="' + dur(I.act) + ' doing things + ' + dur(I.tr) + ' getting around">' + pl + '</span></p>' +
     I.w.map(([c, t]) => '<p class="warn ' + c + '">' + esc(t) + '</p>').join('');
-  drawDayMap(i, food, ideas);
+  drawDayMap(i, I, picks);
 
-  const legRow = l => '<li class="leg' + (l.L.m === 'Bus' ? ' bus' : '') + '"><details><summary><b>' + esc(l.L.m) + ' ' + dur(l.L.t) + '</b><span>leave ~' + clock(l.dep) + '</span><span>' + esc(hubName(l.from)) + ' → ' + esc(hubName(l.to)) + '</span>' +
-    (l.L.fare && l.L.m !== 'Flight' ? '<span>~' + money(l.L.fare) + '</span>' : '') + (l.L.est ? '<span class="est">estimate</span>' : '') + '<span class="more">how</span></summary><ol>' + l.L.how.map(x => '<li>' + esc(x) + '</li>').join('') + '</ol></details></li>';
+  const legRow = l => '<li class="leg' + (l.L.m === 'Bus' ? ' bus' : '') + '">' + fold('leg-' + i + '-' + l.at + '-' + l.to,
+    '<b>' + esc(l.L.m) + ' ' + dur(l.L.t) + '</b> → ' + esc(short(l.to)) + ' <small>leave ~' + clock(l.dep) + '</small>', '',
+    '<ol>' + l.L.how.map(x => '<li>' + esc(x) + '</li>').join('') + '</ol><p class="meta">' + [esc(hubName(l.from)) + ' → ' + esc(hubName(l.to)),
+      l.L.fare && l.L.m !== 'Flight' ? '~' + money(l.L.fare) : '', l.L.est ? '<span class="est">rough estimate</span>' : ''].filter(Boolean).join(' · ') + '</p>') + '</li>';
   const stopRow = (s, j) => {
-    const c = CAT[s.k] || {}, at = I.tm[j][0];
-    const time = c.at != null || c.sys ? clock(at) + ' sharp' : '~' + clock(at);
-    const links = c.sys ? '' : ' · ' + ext(stopMap(s.n, s.a, c.ll), 'map') + ' · ' + ext(photosUrl(s.n + ' ' + hubName(s.a)), 'photos');
+    const c = CAT[s.k] || {}, at = I.tm[j][0], om = openMeta(c);
+    const body = c.sys ? '' : (c.d ? '<p>' + esc(c.d) + '</p>' : '') + (om ? '<p class="meta">' + om + '</p>' : '') +
+      '<p class="meta">' + ext(stopMap(s.n, s.a, c.ll), 'Map') + ' · ' + ext(photosUrl(s.n + ' ' + hubName(s.a)), 'Photos') + '</p>';
     const ctl = !ui.edit ? '' : '<div class="ctl"><select data-act="hrs" data-d="' + i + '" data-s="' + j + '" aria-label="Hours">' + hourOpts(s.h) + '</select>' +
       '<button type="button" data-act="up" data-d="' + i + '" data-s="' + j + '" aria-label="Move earlier">↑</button>' +
       '<button type="button" data-act="dn" data-d="' + i + '" data-s="' + j + '" aria-label="Move later">↓</button>' +
       '<select data-act="mv" data-d="' + i + '" data-s="' + j + '" aria-label="Move to day">' + dayOpts(i) + '</select>' +
       '<button type="button" data-act="rm" data-d="' + i + '" data-s="' + j + '" aria-label="Remove">✕</button></div>';
-    return '<li class="stop"><span class="num">' + (j + 1) + '</span><div class="nm"><span class="tm">' + time + ' · ' + dur(s.h) + '</span>' + esc(s.n) + badges(c) +
-      '<small>' + esc(c.d || hubName(s.a)) + links + '</small></div>' + ctl + '</li>';
+    return '<li class="stop"><span class="num">' + (j + 1) + '</span>' +
+      fold('stop-' + s.id, esc(s.n) + (c.rank === 1 ? ' <span class="star" title="Must-see">★</span>' : ''), '<span class="tm">' + (c.at != null || c.sys ? '' : '~') + clock(at) + '</span> · ' + dur(s.h), body) + ctl + '</li>';
   };
   let rows = '';
   d.stops.forEach((s, j) => { I.legs.filter(l => l.at === j).forEach(l => { rows += legRow(l); }); rows += stopRow(s, j); });
@@ -357,45 +506,49 @@ function renderDay(i) {
       '<select id="chrs" aria-label="Hours">' + hourOpts(2) + '</select><button type="button" data-act="custom" data-d="' + i + '">Add my stop</button></div>';
   const route = routeUrl(d.stops);
   $('day-body').innerHTML = editTop + '<ol class="tl">' + rows + '</ol>' + editAdd +
-    (route ? '<p>' + ext(route, 'Today’s route in Google Maps') + '</p>' : '') +
-    '<div class="side">' +
-    (food.length ? '<h3>Eat nearby</h3><ul>' + food.map(f => '<li><span><b>' + esc(f.n) + '</b> · ' + esc(f.kind) + ' · ' + esc(f.cost || '') +
-      '<small>' + (f.walk != null ? walkText(f.walk) + ' from your stops · ' : '') + esc(f.area || '') + ' · ' + ext(mapsUrl((f.jp || f.n) + ' ' + hubName(f.a)), 'map') + '</small></span></li>').join('') + '</ul><p class="meta"><a href="#food">All food picks →</a></p>' : '') +
-    (ideas.length ? '<h3>Could add</h3><ul>' + ideas.map(x => { const c = CAT[x.k]; return '<li><span><b>' + esc(c.n) + '</b><small>+' + dur(c.h) + ' · ' + walkText(x.walk) + ' from ' + esc(label(x.near.n)) + ' · day becomes ' + dur(x.tot) + ' (' + pace(x.tot)[0] + ')</small></span>' +
-      '<button type="button" data-act="addk" data-k="' + x.k + '" data-d="' + i + '">Add</button></li>'; }).join('') + '</ul><p class="meta"><a href="#ideas">More ideas →</a></p>' : '') +
-    '</div>';
+    (route ? '<p class="meta">' + ext(route, 'Route in Google Maps ↗') + '</p>' : '') +
+    (food.length ? '<div class="side"><h3>Eat nearby</h3><ul>' + food.map(f => '<li>' + ext(mapsUrl((f.jp || f.n) + ' ' + hubName(f.a)), esc(f.n)) +
+      ' <span class="meta">' + esc(f.kind) + (f.walk != null ? ' · ' + walkText(f.walk) : '') + '</span></li>').join('') + '</ul><p class="meta"><a href="#food">All food →</a></p></div>' : '');
 }
 
-const TAGS = [['all', 'All'], ['anime', 'Games & anime'], ['tech', 'Tech'], ['culture', 'Shrines & castles'], ['shopping', 'Shopping & flagships'], ['night', 'Nightlife'], ['local', 'Local & quirky'], ['craft', 'Crafts & workshops'], ['food', 'Food & drink'], ['views', 'Views & nature']];
-const IDEA_FLAGS = [['quick', '≤ 1.5 h', c => c.h <= 1.5], ['evening', 'Evening', c => (c.after || 0) >= 17 || (c.open && c.open[1] >= 21)], ['free', 'No entry fee', c => !c.fee]];
-const chipRow = (group, pairs, multi) => '<div class="chiprow' + (multi ? ' flags' : '') + '">' + pairs.map(([v, t]) =>
-  '<button type="button" data-act="' + (multi ? 'flag' : 'pick') + '" data-g="' + group + '" data-v="' + v + '" aria-pressed="' + (multi ? ui[group].has(v) : ui[group] === v) + '">' + esc(t) + '</button>').join('') + '</div>';
+// Filters: a City and a Type dropdown, with a count.
+const TAGS = [['all', 'All types'], ['anime', 'Games & anime'], ['tech', 'Tech'], ['culture', 'Shrines & castles'], ['shopping', 'Shopping & flagships'], ['night', 'Nightlife'], ['local', 'Local & quirky'], ['craft', 'Crafts & workshops'], ['food', 'Food & drink'], ['views', 'Views & nature']];
+const TAG_NAME = Object.fromEntries(TAGS.slice(1));
+const filterRow = (cityKey, hubs, typeKey, types, count) => '<div class="filters">' +
+  '<select data-act="pick" data-g="' + cityKey + '" aria-label="City">' + options([['all', 'All cities'], ...hubs.map(a => [a, short(a)])], ui[cityKey]) + '</select>' +
+  '<select data-act="pick" data-g="' + typeKey + '" aria-label="Type">' + options(types, ui[typeKey]) + '</select><span class="meta">' + count + '</span></div>';
 
 function renderIdeas() {
   const all = ideaKeys(), hubs = hubOrder().filter(a => all.some(k => CAT[k].a === a));
-  const ks = all.filter(k => (ui.ideaCity === 'all' || CAT[k].a === ui.ideaCity) && (ui.ideaTag === 'all' || (CAT[k].tags || []).includes(ui.ideaTag)) &&
-    IDEA_FLAGS.every(([f, , test]) => !ui.ideaFlags.has(f) || test(CAT[k])));
-  const card = k => {
-    const c = CAT[k], { best, base, fallback } = bestFit(k);
+  const types = TAGS.filter(([t]) => t === 'all' || all.some(k => (CAT[k].tags || []).includes(t)));
+  const ks = all.filter(k => (ui.ideaCity === 'all' || CAT[k].a === ui.ideaCity) && (ui.ideaTag === 'all' || (CAT[k].tags || []).includes(ui.ideaTag)));
+  const row = k => {
+    const c = CAT[k], { best, base, fallback } = bestFit(k), to = best ? best.i : fallback;
     const ride = base ? 'day trip from ' + esc(short(base)) + ', ' + dur(leg(base, c.a).t) + ' each way' : '';
-    const meta = [dur(c.h), c.open ? clock(c.open[0]) + '–' + clock(c.open[1]) : '', c.after ? 'best after ' + clock(c.after) : '', c.fee ? '~' + money(c.fee) : '', c.closed ? 'closed ' + c.closed.map(x => WEEK[x]).join('/') : ''].filter(Boolean).join(' · ');
     const fitText = best
-      ? 'Fits <b>Day ' + (best.i + 1) + '</b> (' + dayName(dateOf(best.i)) + ')' + ' · ' + (ride || (best.near ? walkText(best.walk) + ' from ' + esc(label(best.near.n)) : best.at === S.days[best.i].stops.findIndex(s => !isSys(s.k)) ? 'first thing that day' : 'end of the day')) + ' · day becomes ' + dur(best.tot) + ' (' + pace(best.tot)[0] + ')'
+      ? 'Fits best on <b>Day ' + (best.i + 1) + '</b> (' + dayName(dateOf(best.i)) + ')' + ' · ' + (ride || (best.near ? walkText(best.walk) + ' from ' + esc(label(best.near.n)) : best.at === S.days[best.i].stops.findIndex(s => !isSys(s.k)) ? 'first thing that day' : 'end of the day')) + ' · day becomes ' + dur(best.tot) + ' (' + pace(best.tot)[0] + ')'
       : (ride ? 'A ' + ride + ', but no day has room as planned.' : 'No day has room as planned; pick one anyway.');
-    return '<article class="card"><h3>' + esc(c.n) + badges(c) + '</h3>' + (c.d ? '<p>' + esc(c.d) + '</p>' : '') + '<p class="meta">' + meta + '</p>' +
-      '<p class="fit">' + fitText + '</p><div class="add"><select id="pick-' + k + '" aria-label="Day for ' + esc(c.n) + '">' + dayOpts(best ? best.i : fallback) + '</select>' +
-      '<button type="button" data-act="addk" data-k="' + k + '">Add</button></div>' +
-      '<p class="meta">' + ext(stopMap(c.n, c.a, c.ll), 'map') + ' · ' + ext(photosUrl(c.n + ' ' + hubName(c.a)), 'photos') + (c.src ? ' · ' + ext(c.src, 'info') : '') + '</p></article>';
+    const type = (c.tags || []).map(t => TAG_NAME[t]).find(Boolean);
+    const facts = [dur(c.h), type, c.fee ? '~' + money(c.fee) : '', base ? 'day trip' : '', c.after >= 17 || (c.open && c.open[1] >= 21) ? 'evening' : ''].filter(Boolean).join(' · ');
+    const body = (c.d ? '<p>' + esc(c.d) + '</p>' : '') + (openMeta(c) ? '<p class="meta">' + openMeta(c) + '</p>' : '') + '<p class="fit">' + fitText + '</p>' +
+      '<div class="add"><select id="pick-' + k + '" aria-label="Day for ' + esc(c.n) + '">' + dayOpts(to) + '</select><button type="button" data-act="addk" data-k="' + k + '">Add</button></div>' +
+      '<p class="meta">' + ext(stopMap(c.n, c.a, c.ll), 'Map') + ' · ' + ext(photosUrl(c.n + ' ' + hubName(c.a)), 'Photos') + (c.src ? ' · ' + ext(c.src, 'Info') : '') + '</p>';
+    return '<li>' + fold('idea-' + k, esc(c.n) + (c.rank === 1 ? ' <span class="star" title="Must-see">★</span>' : ''), facts, body) +
+      '<button type="button" class="addday" data-act="addk" data-k="' + k + '" data-d="' + to + '" title="Add to ' + esc(dayName(dateOf(to))) + '">+ Day ' + (to + 1) + '</button></li>';
   };
   const order = (a, b) => ((CAT[a].rank || 3) - (CAT[b].rank || 3)) || CAT[a].h - CAT[b].h;
-  $('v-ideas').innerHTML = '<p class="lede">Side quests to tack onto a day. Each one shows the day it fits best: nearest to a planned stop, with the lightest load and no new conflicts. ' + (all.length - ks.length ? ks.length + ' of ' + all.length + ' shown.' : '') + '</p>' +
-    '<div class="filters">' + chipRow('ideaCity', [['all', 'Everywhere'], ...hubs.map(a => [a, short(a)])]) + chipRow('ideaTag', TAGS) + chipRow('ideaFlags', IDEA_FLAGS, true) + '</div>' +
-    (ks.length ? hubs.filter(a => ks.some(k => CAT[k].a === a)).map(a => '<h2 class="hub">' + esc(hubName(a)) + '<small>' + (daysText(daysIn(a)) || 'not on the route yet') + '</small></h2><div class="grid">' +
-      ks.filter(k => CAT[k].a === a).sort(order).map(card).join('') + '</div>').join('') : '<p>No ideas match those filters.</p>');
+  const about = a => {
+    const h = HUB[a];
+    if (!h.why && !h.buy) return '';
+    return h.buy ? '<details class="about" data-id="about-' + a + '"><summary>' + esc(h.why || 'Only here') + '</summary><p><b>Only here:</b> ' + esc(h.buy) + '</p></details>' : '<p class="about">' + esc(h.why) + '</p>';
+  };
+  $('v-ideas').innerHTML = '<p class="lede">Side quests to add to a day. Tap one for details; the button adds it to the day it fits best.</p>' +
+    filterRow('ideaCity', hubs, 'ideaTag', types, ks.length === all.length ? plural(all.length, 'idea') : ks.length + ' of ' + all.length) +
+    (ks.length ? hubs.filter(a => ks.some(k => CAT[k].a === a)).map(a => '<h2 class="hub">' + esc(hubName(a)) + '<small>' + (daysText(daysIn(a)) || 'not on the route') + '</small></h2>' + about(a) +
+      '<ul class="list">' + ks.filter(k => CAT[k].a === a).sort(order).map(row).join('') + '</ul>').join('') : '<p class="meta">No ideas match. Try All cities or All types.</p>');
 }
 
-const FOOD_TYPES = [['all', 'All'], ['noodles', 'Ramen & noodles'], ['seafood', 'Sushi & seafood'], ['izakaya', 'Izakaya & bars'], ['meat', 'Beef, BBQ & katsu'], ['local', 'Local specialties'], ['casual', 'Casual & quick'], ['sweets', 'Sweets & cafés']];
-const FOOD_FLAGS = [['group', 'Seats 4+', f => f.seats >= 4], ['walkin', 'No reservation needed', f => /^walk/i.test(f.book || '')]];
+const FOOD_TYPES = [['all', 'All types'], ['noodles', 'Ramen & noodles'], ['seafood', 'Sushi & seafood'], ['izakaya', 'Izakaya & bars'], ['meat', 'Beef, BBQ & katsu'], ['local', 'Local specialties'], ['casual', 'Casual & quick'], ['sweets', 'Sweets & cafés']];
 function nearestStop(f) {
   let best = null;
   if (f.ll) S.days.forEach((d, i) => !closedOn(f, i) && d.stops.forEach(s => { const c = CAT[s.k]; if (c && c.ll && s.a === f.a) { const w = walkMin(c.ll, f.ll); if (!best || w < best.walk) best = { i, s, walk: w }; } }));
@@ -404,36 +557,46 @@ function nearestStop(f) {
 function renderFood() {
   const hubs = hubOrder().filter(a => FOOD.some(f => f.a === a));
   const types = FOOD_TYPES.filter(([t]) => t === 'all' || FOOD.some(f => f.type === t));
-  const list = FOOD.filter(f => (ui.foodCity === 'all' || f.a === ui.foodCity) && (ui.foodType === 'all' || f.type === ui.foodType) && FOOD_FLAGS.every(([g, , test]) => !ui.foodFlags.has(g) || test(f)));
+  const list = FOOD.filter(f => (ui.foodCity === 'all' || f.a === ui.foodCity) && (ui.foodType === 'all' || f.type === ui.foodType));
   const been = FOOD.filter(f => S.tried[f.id]).length;
-  const card = f => {
-    const near = nearestStop(f), sym = (f.cost || CUR)[0];
-    const seats = f.seats >= 5 ? 'Seats 5+' : f.seats >= 4 ? 'Seats 4' : 'Counter seats: split into pairs';
-    return '<article class="card fd' + (S.tried[f.id] ? ' done' : '') + '"><h3><span>' + esc(f.n) + (f.jp ? '<small>' + esc(f.jp) + '</small>' : '') + '</span>' +
-      '<label><input type="checkbox" data-tried="' + esc(f.id) + '"' + (S.tried[f.id] ? ' checked' : '') + '> Been</label></h3>' +
-      '<p class="kind">' + esc(f.kind) + ' · ' + sym.repeat(f.price || 1) + (f.cost ? ' <span class="meta">' + esc(f.cost) + '</span>' : '') + '</p>' +
-      (f.why ? '<p>' + esc(f.why) + '</p>' : '') +
-      '<p class="meta">' + [esc(f.area), seats, esc(f.book), esc(f.hours), f.closed && f.closed.length ? 'closed ' + f.closed.map(x => WEEK[x]).join('/') : ''].filter(Boolean).join(' · ') + '</p>' +
-      (near ? '<p class="near">Near <a href="#day/' + near.i + '">Day ' + (near.i + 1) + '</a>: ' + esc(label(near.s.n)) + ', ' + walkText(near.walk) + '</p>' : '') +
-      '<p class="meta">' + ext(mapsUrl((f.jp || f.n) + ' ' + hubName(f.a)), 'Google Maps') + (f.src ? ' · ' + ext(f.src, esc(f.rating || 'Reviews')) : '') + '</p></article>';
+  const row = f => {
+    const near = nearestStop(f), sym = (f.cost || CUR)[0], done = !!S.tried[f.id];
+    const facts = [esc(f.kind), sym.repeat(f.price || 1), near ? 'near Day ' + (near.i + 1) : ''].filter(Boolean).join(' · ');
+    const body = (f.why ? '<p>' + esc(f.why) + '</p>' : '') +
+      '<p class="meta">' + [esc(f.cost), esc(f.area), seatsText(f), esc(f.book), esc(f.hours), f.closed && f.closed.length ? 'closed ' + f.closed.map(x => WEEK[x]).join('/') : ''].filter(Boolean).join(' · ') + '</p>' +
+      (near ? '<p class="meta">Near <a href="#day/' + near.i + '">Day ' + (near.i + 1) + '</a>: ' + esc(label(near.s.n)) + ', ' + walkText(near.walk) + '</p>' : '') +
+      '<p class="meta">' + ext(mapsUrl((f.jp || f.n) + ' ' + hubName(f.a)), 'Google Maps') + (f.src ? ' · ' + ext(f.src, esc(f.rating || 'Reviews')) : '') + '</p>';
+    return '<li' + (done ? ' class="done"' : '') + '>' + fold('food-' + f.id, esc(f.n) + (f.jp ? '<small>' + esc(f.jp) + '</small>' : ''), facts, body) +
+      '<label class="tick"><input type="checkbox" data-tried="' + esc(f.id) + '"' + (done ? ' checked' : '') + '> Been</label></li>';
   };
-  $('v-food').innerHTML = (TRIP.foodTips ? '<details class="panel tipsbox" open><summary>How to eat well without the lines</summary><ul>' + TRIP.foodTips.map(t => '<li>' + esc(t) + '</li>').join('') + '</ul></details>' : '') +
-    '<div class="filters">' + chipRow('foodCity', [['all', 'Everywhere'], ...hubs.map(a => [a, short(a)])]) + chipRow('foodType', types) + chipRow('foodFlags', FOOD_FLAGS, true) + '</div>' +
-    '<p class="meta">' + been + ' of ' + FOOD.length + ' tried. Hours and closed days change; check Google Maps the day before.</p>' +
+  const tips = TRIP.foodTips ? TRIP.foodTips.map(t => [].concat(t)).filter(([, a]) => !a || HUB[a]).map(([t]) => t) : [];
+  $('v-food').innerHTML = (tips.length ? '<details class="tipsbox" data-id="foodtips"><summary>How to eat well without the lines <span class="meta">· ' + plural(tips.length, 'tip') + '</span></summary><ul>' +
+      tips.map(t => '<li>' + esc(t) + '</li>').join('') + '<li>Hours and closed days change; check Google Maps the day before.</li></ul></details>' : '') +
+    filterRow('foodCity', hubs, 'foodType', types, been + ' of ' + FOOD.length + ' tried') +
     (list.length ? hubs.filter(a => list.some(f => f.a === a)).map(a => '<h2 class="hub">' + esc(hubName(a)) + '<small>' + daysText(daysIn(a)) + '</small></h2>' +
-      (HUB[a].eats ? '<p class="eats"><b>Try here:</b> ' + esc(HUB[a].eats) + '</p>' : '') +
-      '<div class="grid">' + list.filter(f => f.a === a).map(card).join('') + '</div>').join('') : '<p>No restaurants match those filters.</p>');
+      (HUB[a].eats ? '<p class="about">Try here: ' + esc(HUB[a].eats) + '</p>' : '') +
+      '<ul class="list">' + list.filter(f => f.a === a).map(row).join('') + '</ul>').join('') : '<p class="meta">No restaurants match. Try All cities or All types.</p>');
 }
 
 function renderPrep() {
-  const items = BOOK.filter(relevant).sort((a, b) => !!S.booked[a.id] - !!S.booked[b.id]);
+  const items = bookings().sort((a, b) => !a.left - !b.left);
+  const split = t => { const m = String(t).match(/^(.+?[.!?])\s+(.+)$/s); return m ? [m[1], m[2]] : [t, '']; };
+  const row = b => {
+    const [first, rest] = split(b.what), title = '<span class="when">' + esc(b.when) + '</span> ' + esc(first);
+    if (b.stays) return '<li' + (b.left ? '' : ' class="done"') + '><a class="ct" href="#overview" title="Tick each stay off in Overview">' + (b.st.length - b.left) + '/' + b.st.length + '</a>' +
+      fold('book-' + b.id, title, b.left ? plural(b.left, 'stay') + ' left to book' : 'All booked', (rest ? '<p>' + esc(rest) + '</p>' : '') + '<p><a href="#overview">Tick each stay off in Overview →</a></p>') + '</li>';
+    return '<li' + (b.left ? '' : ' class="done"') + '><input type="checkbox" class="ck" data-book="' + esc(b.id) + '"' + (b.left ? '' : ' checked') + ' aria-label="Done: ' + esc(b.when) + '">' +
+      fold('book-' + b.id, title, '', rest ? '<p>' + esc(rest) + '</p>' : '') + '</li>';
+  };
+  const tips = TRIP.tips ? TRIP.tips.filter(([, , a]) => !a || HUB[a]) : [];
   $('v-prep').innerHTML =
-    (items.length ? '<h2>Book by</h2><ul class="panel book">' + items.map(b => '<li' + (S.booked[b.id] ? ' class="done"' : '') + '><label><input type="checkbox" data-book="' + esc(b.id) + '"' + (S.booked[b.id] ? ' checked' : '') + '><span><b>' + esc(b.when) + '</b> ' + esc(b.what) + '</span></label></li>').join('') + '</ul>' : '') +
-    (TRIP.tips ? '<h2>' + esc(TRIP.tipsTitle || 'Logistics') + '</h2><div class="panel tips">' + TRIP.tips.map(([h, t]) => '<p><b>' + esc(h) + '</b> ' + esc(t) + '</p>').join('') + '</div>' : '') +
-    '<h2>Budget per person</h2><p class="lede">Hotels assume two people per twin room. Train fares and entry fees come from the plan, so they change when you move stops. These are recent typical prices, and flight prices change quickly.</p>' +
-    '<div class="bud"><div class="panel in" id="bin"></div><div class="panel"><p class="tot" id="btot"></p><div class="rows" id="brows"></div><p class="note" id="bnote"></p></div></div>' +
-    '<h2>Share or start over</h2><p class="lede">Your edits are saved in this browser only. Copy the plan as text for the group chat, or go back to the plan in the trip file (budget and checkboxes are kept).</p>' +
-    '<div class="rowbtns"><button type="button" data-act="copy">Copy plan as text</button><button type="button" data-act="reset">Reset to the default plan</button></div><textarea id="out" hidden rows="10" aria-label="Plan text"></textarea>';
+    (items.length ? '<h2>Book by</h2><ul class="list book">' + items.map(row).join('') + '</ul>' : '') +
+    '<h2>Budget per person</h2><div class="panel budget"><p class="tot" id="btot"></p><div id="brows"></div><p class="note" id="bnote"></p>' +
+    '<details class="assume" data-id="assume"><summary>Change the assumptions</summary><p class="meta">Hotels are per person (two to a twin room). Fares and entry fees follow the plan. Flight prices move fast.</p><div class="in" id="bin"></div></details></div>' +
+    (tips.length ? '<details class="tipsbox" data-id="tips"><summary>' + esc(TRIP.tipsTitle || 'Logistics') + ' <span class="meta">· ' + plural(tips.length, 'tip') + '</span></summary><div class="tips">' +
+      tips.map(([h, t]) => '<p><b>' + esc(h) + '</b> ' + esc(t) + '</p>').join('') + '</div></details>' : '') +
+    '<div class="foot"><p class="meta">Edits are saved in this browser only. Reset keeps your budget and checkboxes.</p><p class="textbtns"><button type="button" data-act="copy">Copy plan as text</button><button type="button" data-act="reset">Reset to the default plan</button></p></div>' +
+    '<textarea id="out" hidden rows="10" aria-label="Plan text"></textarea>';
   renderBudgetInputs();
 }
 
@@ -444,22 +607,37 @@ function renderBudgetInputs() {
   const b = S.b, n = nightsBy();
   const row = (id, l, v, step) => '<label for="' + id + '">' + l + '</label><input id="' + id + '" type="number" inputmode="decimal" min="0" step="' + (step || 1) + '" value="' + v + '">';
   $('bin').innerHTML = '<h3>Flights</h3>' + TB.flights.map(f => row('b-f-' + f.id, esc(f.label) + ' ($)', b.fl && b.fl[f.id] != null ? b.fl[f.id] : f.usd, 10)).join('') +
-    '<h3>Hotel per person per night ($)</h3>' + Object.keys(n).map(k => row('b-r-' + k, esc(hubName(k)) + ' × ' + plural(n[k], 'night'), b.rate[k] ?? TB.defaultRate, 5)).join('') +
+    '<h3>Hotel per person per night ($)</h3>' + Object.keys(n).map(k => row('b-r-' + k, esc(hubName(k)) + ' × ' + plural(n[k], 'night'), rateOf(k), 5)).join('') +
     '<h3>Each day</h3><label for="b-food">Food per day</label><select id="b-food">' + TB.food.map(([v, t]) => '<option value="' + v + '"' + (+b.food === v ? ' selected' : '') + '>' + t + ' ' + money(v) + '</option>').join('') + '</select>' +
     row('b-local', 'Subways & buses (' + CUR + '/day)', b.local, 100) + row('b-misc', 'Souvenirs & extras ($)', b.misc, 25) + row('b-fx', CUR + ' per $1', b.fx, 1);
   calcBudget();
 }
+const rateOf = k => +((S.b || BDEF).rate[k] ?? TB.rate[k] ?? TB.defaultRate);
+// Per-person cost in dollars of a plan ([{sleep, stops:[{k, a}]}]) with these flights, from the budget assumptions.
+// Train fares follow the same legs as dayInfo(), so it works for versions that aren't open too.
+function costOf(days, flights) {
+  const b = S.b || BDEF, fx = +b.fx || TRIP.currency.perUsd, n = days.length;
+  let cur = TRIP.start, rail = 0, fees = 0, hotel = 0;
+  days.forEach(d => {
+    d.stops.forEach(s => { if (s.a !== cur) { rail += fare(cur, s.a); cur = s.a; } fees += (ALL.CAT[s.k] && ALL.CAT[s.k].fee) || 0; });
+    if (d.sleep !== cur) { rail += fare(cur, d.sleep); cur = d.sleep; }
+    if (!AIR.has(d.sleep)) hotel += rateOf(d.sleep);
+  });
+  const fl = flights.reduce((t, f) => t + +(b.fl && b.fl[f.id] != null ? b.fl[f.id] : f.usd), 0);
+  const rows = [['Flights', fl], ['Hotels', hotel], ['Food', b.food * n / fx], ['Trains & buses', rail / fx], ['Local transit', b.local * n / fx], ['Tickets & entry', fees / fx], ['Souvenirs & extras', +b.misc]];
+  return { rows, total: rows.reduce((t, r) => t + r[1], 0), flights: fl, rail, days: n };
+}
+const landed = C => usd(C.total - C.flights) + ' once you land (~' + usd((C.total - C.flights) / C.days) + '/day)';
+// Cost categories as bars, largest first.
+const costBars = rows => {
+  const mx = Math.max(...rows.map(r => r[1]));
+  return '<div class="rows">' + rows.slice().sort((a, b) => b[1] - a[1]).map(([l, v]) => '<div class="r' + (v === mx ? ' hl' : '') + '" title="' + l + ': ' + usd(v) + '"><span>' + l + '</span><div class="tr"><div style="width:' + (v / mx * 100).toFixed(1) + '%"></div></div><b>' + usd(v) + '</b></div>').join('') + '</div>';
+};
 function calcBudget() {
-  const b = S.b, n = nightsBy(), fx = +b.fx || TRIP.currency.perUsd, days = S.days.length;
-  let rail = 0, fees = 0;
-  S.days.forEach((d, i) => { dayInfo(i).legs.forEach(l => { rail += fare(l.from, l.to); }); d.stops.forEach(s => { fees += (CAT[s.k] && CAT[s.k].fee) || 0; }); });
-  const hotel = Object.keys(n).reduce((t, k) => t + n[k] * +(b.rate[k] ?? TB.defaultRate), 0);
-  const flights = TB.flights.reduce((t, f) => t + +(b.fl && b.fl[f.id] != null ? b.fl[f.id] : f.usd), 0);
-  const R = [['Flights', flights], ['Hotels', hotel], ['Food', b.food * days / fx], ['Trains & buses', rail / fx], ['Local transit', b.local * days / fx], ['Tickets & entry', fees / fx], ['Souvenirs & extras', +b.misc]];
-  const tot = R.reduce((t, r) => t + r[1], 0), mx = Math.max(...R.map(r => r[1]));
-  $('btot').innerHTML = usd(tot) + '<small>per person for ' + days + ' days · ' + usd(tot - flights) + ' once you land (~' + usd((tot - flights) / days) + '/day)</small>';
-  $('brows').innerHTML = R.map(([l, v]) => '<div class="r' + (v === mx ? ' hl' : '') + '"><span>' + l + '</span><div class="tr"><div style="width:' + (v / mx * 100).toFixed(1) + '%"></div></div><b>' + usd(v) + '</b></div>').join('');
-  $('bnote').textContent = 'Individual train and bus tickets total about ' + money(rail) + '. ' + (TB.note || '');
+  const C = costOf(S.days, TB.flights);
+  $('btot').innerHTML = usd(C.total) + '<small>per person for ' + C.days + ' days · ' + landed(C) + '</small>';
+  $('brows').innerHTML = costBars(C.rows);
+  $('bnote').textContent = 'Individual train and bus tickets total about ' + money(C.rail) + '. ' + (TB.note || '');
 }
 
 /* ----- share ----- */
@@ -485,7 +663,9 @@ function render() {
   $('undo').hidden = !hist.length;
   $('title').textContent = TRIP.title + ', ' + span(0, S.days.length - 1);
   document.title = TRIP.title + ' trip planner';
+  const open = new Set([...document.querySelectorAll('details[data-id][open]')].map(x => x.dataset.id));   // rows you had open stay open
   VIEWS[v](+n || 0);
+  document.querySelectorAll('details[data-id]').forEach(x => { if (open.has(x.dataset.id)) x.open = true; });
 }
 function toast(html) {
   const t = $('toast');
@@ -496,12 +676,11 @@ function toast(html) {
 function act(t) {
   const a = t.dataset.act, i = +t.dataset.d, j = +t.dataset.s, D = S.days;
   switch (a) {
-    case 'pick': ui[t.dataset.g] = t.dataset.v; return render();
-    case 'flag': { const set = ui[t.dataset.g], v = t.dataset.v; if (set.has(v)) set.delete(v); else set.add(v); return render(); }
+    case 'pick': ui[t.dataset.g] = t.value; return render();
     case 'edit': ui.edit = !ui.edit; return render();
     case 'undo': if (hist.length) { S = JSON.parse(hist.pop()); save(); render(); } return;
     case 'copy': return copyPlan(t);
-    case 'reset': return change(() => { const keep = { b: S.b, tried: S.tried, booked: S.booked }; uid = 0; S = Object.assign(freshPlan(), keep); });
+    case 'reset': return change(() => { const keep = keepOf(S); uid = 0; S = Object.assign(freshPlan(), keep); });
     case 'up': return change(() => { const x = D[i].stops; if (j > 0) [x[j - 1], x[j]] = [x[j], x[j - 1]]; else if (i > 0) D[i - 1].stops.push(x.shift()); });
     case 'dn': return change(() => { const x = D[i].stops; if (j < x.length - 1) [x[j + 1], x[j]] = [x[j], x[j + 1]]; else if (i < D.length - 1) D[i + 1].stops.unshift(x.pop()); });
     case 'mv': { const to = +t.value; if (to !== i) change(() => { D[to].stops.push(D[i].stops.splice(j, 1)[0]); }); return; }
@@ -544,5 +723,14 @@ document.addEventListener('input', e => {
   calcBudget(); save();
 });
 window.addEventListener('hashchange', () => { render(); window.scrollTo(0, 0); });
+if (VERS.length > 1) {
+  const pick = $('verPick');
+  if (pick) {
+    pick.hidden = false;
+    pick.innerHTML = options(VERS.map(v => [v.id, v.name || v.id]), VER.id);
+    pick.onchange = () => { location.href = verUrl(pick.value) + location.hash; };
+  }
+}
 render();
+if (replaced) toast('The plan in the trip file changed, so this is the new one. <button type="button" data-act="undo">Undo</button> to keep your edited version.');
 })();

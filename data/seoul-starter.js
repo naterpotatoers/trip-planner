@@ -72,7 +72,8 @@ FOOD: [
 ],
 // Book-by checklist. when, what, k (a stop or hub id: only shown when it is on the plan).
 BOOK: [
- {id:'hotels', when:'2 months out', what:'Book hotels; check K-ETA / e-Arrival Card rules for your dates.'}
+ {id:'hotels', stays:1, when:'2 months out', what:'Hotels; tick each stay off in Overview.'},
+ {id:'arrival', when:'Before you fly', what:'Check K-ETA / e-Arrival Card rules for your dates.'}
 ],
 // The default plan: [hub you sleep in, [stop ids], start hour].
 DEF: [
