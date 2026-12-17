@@ -14,7 +14,7 @@ Double-click `index.html`, or open it in any browser.
 
 - Edits are saved in that browser's localStorage, one save per trip. **Undo** appears in the header after a change; **Prep → Reset** brings back the trip file's default plan.
 - To open a specific trip, use `index.html?trip=seoul-starter` or the picker in the header. Tabs have their own links (`#days`, `#day/4`, `#food`…).
-- A trip can have several versions of its plan (say a short and a long one). Switch with the second picker in the header or the cards at the top of Overview, or link one with `?v=<id>`. Each version keeps its own saved days; the budget and the checkboxes (booked, been) are shared by all of them. When a version's plan changes in the trip file, the app shows the new plan, with an Undo if you had edited yours.
+- A trip can have several versions of its plan (say a short and a long one). Switch with the second picker in the header or the cards at the top of Overview, or link one with `?v=<id>`. Each version keeps its own saved days; the budget and the checkboxes (booked, been) are shared by all of them, except lodging prices in a version that sets its own (see `VERSIONS`). When a version's plan changes in the trip file, the app shows the new plan, with an Undo if you had edited yours.
 - Maps use Leaflet with an OpenFreeMap street map (OpenStreetMap data, drawn by MapLibre; no API key), so they need an internet connection; everything else works offline. If MapLibre can't run, the maps fall back to Esri street tiles.
 - Optional: `npm start` serves the folder at a local URL.
 
@@ -39,12 +39,15 @@ Each section of `data/<id>.js` has a comment explaining its fields. In short:
 - `FOOD`: restaurants, with type, price level, seats, how to book, hours and a source link.
 - `BOOK`: the book-by checklist. An item's `k` hides it until that stop or hub is on the plan. One item with `stays:1` stands for all hotel stays, which are ticked off in Overview.
 - `DEF`: the default plan: `[hub you sleep in, [stop ids], start hour]` per day.
-- `VERSIONS` (optional): alternative plans, the first being the default. Each has an `id` and a `name` (its dates, PTO and cost are computed), and can replace any top-level field (`title`, `intro`, `DEF`…). `budget` merges one level deep, so `budget:{flights:[…]}` is enough, and `skip:[hub ids]` leaves out hubs that version never visits, with their stops and restaurants.
+- `VERSIONS` (optional): alternative plans, the first being the default. Each has an `id` and a `name` (its dates, PTO and cost are computed), and can replace any top-level field (`title`, `intro`, `DEF`…). `budget` merges one level deep, so `budget:{flights:[…]}` is enough, and `skip:[hub ids]` leaves out hubs that version never visits, with their stops and restaurants. `HUB` merges per place, so `HUB:{bigsur:{stay:'…'}}` changes only where you stay there. A version with its own `budget.rate` keeps its own lodging prices (and the ones you type in Prep), so the cards can compare a cozy and a camping plan that sleep in the same places; give every version its own `rate` then. Booked ticks for stays are still shared.
 - `tips` entries take an optional third item, and `foodTips` entries can be `[text, hub]`: either one is shown only when that hub is in the version.
+- Road trips: set `drive: true` and put home in both `start` and `airports` (so the last night is home, with no lodging cost). "Nearby" then means a drive of up to 45 min instead of a 30-min walk; time between stops in the same place is estimated from their coordinates; and the wording switches to stays, gas, park fees and "Drive home". Give every drive a `LEG` with `m:'Drive'`, and use its `fare` for gas per person. With `budget.flights: []` the flight inputs and cost row disappear. `currency.round` sets how estimated fares round (default 100; use 1 for dollars), and with `perUsd: 1` the exchange-rate input is hidden.
+- `tags` and `foodTypes` (lists of `[id, label]`) replace the default Ideas and Food type filters, which fit Japan and Korea. `words` overrides any interface wording (see `W` near the top of `app.js`).
+- Restaurants without `seats` don't show a seating line.
 
 ## Start a new trip
 
-1. Copy the starter: `cp data/seoul-starter.js data/my-trip.js`
+1. Copy the starter: `cp data/seoul-starter.js data/my-trip.js` (for a road trip, copy `data/death-valley-2026.js`; for one in versions, `data/yosemite-dec-2026.js`)
 2. In the new file, set `id: 'my-trip'`, then edit the title, dates, hubs, legs, stops and default plan.
 3. Add `'my-trip'` to `data/trips.js` (put it first to make it the default).
 4. Open `index.html?trip=my-trip`.

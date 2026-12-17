@@ -6,15 +6,18 @@ const $ = id => document.getElementById(id);
 const TRIP = window.TRIP;
 if (!TRIP) { document.querySelector('main').innerHTML = '<p>No trip data loaded. Check data/trips.js.</p>'; return; }
 // Versions: alternative plans in one trip file, opened with ?v=<id> (the first is the default). A version's fields
-// replace the trip's; budget merges one level deep; skip drops hubs it never visits, with their stops and restaurants.
+// replace the trip's; budget merges one level deep, and HUB per place (so a version can change just where you stay);
+// skip drops hubs it never visits, with their stops and restaurants. A version with its own budget.rate keeps its own
+// lodging prices, so the version cards can compare plans that sleep in the same places for different prices.
 const VERS = TRIP.VERSIONS || [];
 const VER = VERS.find(v => v.id === new URLSearchParams(location.search).get('v')) || VERS[0];
 const BASE = { DEF: TRIP.DEF, budget: TRIP.budget };                 // before any version changes them,
 const ALL = { HUB: { ...TRIP.HUB }, CAT: { ...TRIP.CAT } };          // so the other versions can be costed too
 if (VER) {
-  const { id, name, note, skip, budget, ...over } = VER;
+  const { id, name, note, skip, budget, HUB: hubs, ...over } = VER;
   Object.assign(TRIP, over);
   if (budget) TRIP.budget = { ...TRIP.budget, ...budget };
+  if (hubs) for (const k in hubs) TRIP.HUB[k] = { ...TRIP.HUB[k], ...hubs[k] };   // new objects: ALL.HUB keeps the originals
   if (skip) {
     skip.forEach(a => { delete TRIP.HUB[a]; });
     for (const k in TRIP.CAT) if (skip.includes(TRIP.CAT[k].a)) delete TRIP.CAT[k];
@@ -25,6 +28,21 @@ const verUrl = v => { const q = new URLSearchParams(location.search); q.set('v',
 const { HUB, LEG, CAT, DEF } = TRIP;
 const FOOD = TRIP.FOOD || [], BOOK = TRIP.BOOK || [], TB = TRIP.budget, CUR = TRIP.currency.sym;
 const AIR = new Set(TRIP.airports || []);
+// Road trips (drive:true): "nearby" means a short drive, not a walk, and home is a hub in airports. The wording
+// below defaults to a fly-in, train-and-hotel trip; road trips get their own, and any trip can override words.
+const DRIVE = !!TRIP.drive, NEAR = DRIVE ? 45 : 30;   // how far "nearby" reaches, in minutes
+const W = Object.assign({
+  start: '✈ Land Day 1', land: 'Land', home: 'flight home', homeRow: 'Fly home', homeIcon: '✈', homeOpt: 'Flight home',
+  lodging: 'Hotels', lodgingOne: 'Hotel', stay: 'hotel stay', transit: 'Trains & buses', local: 'Local transit', localInput: 'Subways & buses',
+  fare: '', transitNote: 'Individual train and bus tickets total about', mode: 'Train', routeApp: 'Google Maps or Navitime', city: 'All cities',
+  assume: 'Hotels are per person (two to a twin room). Fares and entry fees follow the plan. Flight prices move fast.',
+  foodTips: 'How to eat well without the lines'
+}, DRIVE ? {
+  start: '🚗 Leave home', land: 'Leave', home: 'home', homeRow: 'Drive home', homeIcon: '🏠', homeOpt: 'Home',
+  lodging: 'Stays', lodgingOne: 'Stay', stay: 'stay', transit: 'Gas', local: 'Park fees & parking', localInput: 'Park fees & parking',
+  fare: ' gas each', transitNote: 'Gas for the drives comes to about', mode: 'Drive', routeApp: 'Google Maps', city: 'All places',
+  assume: 'Stays are per person (two to a room). Gas and entry fees follow the plan.', foodTips: 'Eating on the road'
+} : {}, TRIP.words || {});
 
 /* ================= helpers ================= */
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -49,8 +67,10 @@ const money = v => CUR + Math.round(v).toLocaleString('en-US');
 const usd = v => '$' + Math.round(v).toLocaleString('en-US');
 const plural = (n, w) => n + ' ' + w + (n === 1 ? '' : 's');
 const km = (a, b) => { const r = Math.PI / 180, x = Math.sin((b[1] - a[1]) * r / 2) ** 2 + Math.cos(a[1] * r) * Math.cos(b[1] * r) * Math.sin((b[0] - a[0]) * r / 2) ** 2; return 12742 * Math.asin(Math.sqrt(x)); };
-const walkMin = (a, b) => Math.round(km(a, b) * 1.25 / 4.8 * 60 / 5) * 5 || 5;   // straight line + 25%
-const walkText = m => m <= 45 ? m + ' min walk' : 'train or taxi';
+// Minutes between two points, to the nearest 5: a walk (straight line + 25% at 4.8 km/h), or on road trips a
+// drive (straight line + 30% at 60 km/h).
+const awayMin = (a, b) => Math.round(km(a, b) * (DRIVE ? 1.3 : 1.25 / 4.8 * 60) / 5) * 5 || 5;
+const awayText = m => DRIVE ? (m < 60 ? m + ' min' : dur(m / 60)) + ' drive' : m <= 45 ? m + ' min walk' : 'train or taxi';
 const ext = (href, text) => '<a href="' + esc(href) + '" target="_blank" rel="noopener">' + text + '</a>';
 const mapsUrl = q => 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(q);
 const photosUrl = q => 'https://www.google.com/search?tbm=isch&q=' + encodeURIComponent(q);
@@ -59,7 +79,7 @@ const options = (pairs, v) => pairs.map(([val, text]) => '<option value="' + esc
 const steps = (a, b) => { const o = []; for (let h = a; h <= b; h += .5) o.push(h); return o; };
 const hourOpts = v => options(steps(.5, 10).map(h => [h, dur(h)]), v);
 const chip = ([cls, text]) => '<span class="chip ' + cls + '">' + esc(text) + '</span>';
-const seatsText = f => f.seats >= 5 ? 'Seats 5+' : f.seats >= 4 ? 'Seats 4' : 'Counter seats: split into pairs';
+const seatsText = f => f.seats == null ? '' : f.seats >= 5 ? 'Seats 5+' : f.seats >= 4 ? 'Seats 4' : 'Counter seats: split into pairs';
 const openMeta = c => [c.open ? 'open ' + clock(c.open[0]) + '–' + clock(c.open[1]) : '', c.after ? 'best after ' + clock(c.after) : '', c.fee ? '~' + money(c.fee) : '', c.closed ? 'closed ' + c.closed.map(x => WEEK[x]).join('/') : ''].filter(Boolean).join(' · ');
 const ideaMeta = c => [dur(c.h), openMeta(c)].filter(Boolean).join(' · ');
 // A row that opens on tap: a title, one line of facts, and the rest underneath. Without a body it doesn't open.
@@ -110,9 +130,10 @@ function leg(a, b) {
   const L = LEG[a + '|' + b] || LEG[b + '|' + a];
   if (L) return L;
   const d = km(ALL.HUB[a].ll, ALL.HUB[b].ll) * 1.3;
-  return { t: Math.round((d / 140 + .6) * 4) / 4, m: 'Train', est: 1, how: ['No route stored for this pair; this is a rough estimate from distance. Check Google Maps or Navitime.'] };
+  return { t: Math.round((DRIVE ? d / 80 + .2 : d / 140 + .6) * 4) / 4, m: W.mode, est: 1, how: ['No route stored for this pair; this is a rough estimate from distance. Check ' + W.routeApp + '.'] };
 }
-const fare = (a, b) => leg(a, b).fare ?? Math.round(km(ALL.HUB[a].ll, ALL.HUB[b].ll) * 1.3 * (TRIP.currency.perKm || 25) / 100) * 100;
+const ROUND = TRIP.currency.round || 100;   // estimated fares round to this (100 suits yen and won, 1 suits dollars)
+const fare = (a, b) => leg(a, b).fare ?? Math.round(km(ALL.HUB[a].ll, ALL.HUB[b].ll) * 1.3 * (TRIP.currency.perKm || 25) / ROUND) * ROUND;
 const fromHub = i => i ? S.days[i - 1].sleep : TRIP.start;
 
 // Times, travel legs and warnings for one day. Pass a modified copy as d to test a change.
@@ -125,7 +146,11 @@ function dayInfo(i, d = S.days[i]) {
     const c = CAT[s.k] || {}, H = c.open || [];
     act += s.h;
     if (s.a !== cur) { const L = leg(cur, s.a); legs.push({ at: j, from: cur, to: s.a, L, dep: t }); tr += L.t; t += L.t; cur = s.a; }
-    else { const x = j ? 0.35 : 0.25; tr += x; t += x; }
+    else {   // within one place: a short hop, or on road trips the drive from the last stop (or where you slept)
+      const p = j ? CAT[d.stops[j - 1].k] : HUB[cur], from = p && p.ll;
+      const x = DRIVE && from && c.ll ? awayMin(from, c.ll) / 60 : j ? 0.35 : 0.25;
+      tr += x; t += x;
+    }
     if (c.after != null && t < c.after) t = c.after;
     if (H[0] != null && t < H[0]) t = H[0];
     if (c.at != null) { if (t > c.at + .1) w.push(['bad', 'You’d reach ' + s.n + ' at ' + clock(t) + ', after its ' + clock(c.at) + ' start.']); else t = c.at; }
@@ -165,7 +190,7 @@ const daysText = list => list.length ? (list[list.length - 1] - list[0] === list
 // Hubs in the order the trip reaches them, then the rest.
 const hubOrder = () => { const o = []; const add = a => { if (!AIR.has(a) && !o.includes(a)) o.push(a); }; S.days.forEach((d, i) => [fromHub(i), ...d.stops.map(s => s.a), d.sleep].forEach(add)); Object.keys(HUB).forEach(add); return o; };
 function place(i) {
-  const d = S.days[i], from = fromHub(i), nm = k => AIR.has(k) ? 'flight home' : short(k);
+  const d = S.days[i], from = fromHub(i), nm = k => AIR.has(k) && !DRIVE ? W.home : short(k);   // road trips name home ("Fresno")
   if (d.sleep !== from) return nm(from) + ' → ' + nm(d.sleep);
   const x = [...new Set(d.stops.map(s => s.a).filter(a => a !== from))];
   return nm(from) + (x.length ? ' + ' + x.map(nm).join(', ') + ' day trip' : '');
@@ -180,7 +205,7 @@ function insertAt(i, d, c) {
   let best = null;
   for (let p = sysAt(0) && !flight(0) ? 1 : 0; p <= n - (flight(n - 1) ? 1 : 0); p++) {
     const prev = p ? d.stops[p - 1] : null, hub = prev ? prev.a : fromHub(i), pc = prev && CAT[prev.k];
-    const walk = hub === c.a && c.ll && pc && pc.ll ? walkMin(pc.ll, c.ll) : null;
+    const walk = hub === c.a && c.ll && pc && pc.ll ? awayMin(pc.ll, c.ll) : null;
     const cost = hub === c.a ? (walk ?? 30) / 60 : leg(hub, c.a).t;
     if (!best || cost < best.cost) best = { at: p, near: walk != null ? prev : null, walk, cost };
   }
@@ -196,7 +221,7 @@ function tryAdd(i, k) {
 // Ideas off the route are tried as day trips from the nearest base.
 function bestFit(k) {
   const c = CAT[k];
-  const all = S.days.map((_, i) => i).filter(i => !AIR.has(S.days[i].sleep));   // not on fly-home days
+  const all = S.days.map((_, i) => i).filter(i => DRIVE || !AIR.has(S.days[i].sleep));   // not on fly-home days (a road trip's drive home is fine)
   let days = all.filter(i => dayHubs(i).has(c.a)), base = null;
   if (!days.length) {
     const bases = [...new Set(S.days.map(d => d.sleep).filter(a => !AIR.has(a)))];
@@ -293,12 +318,23 @@ function drawRouteMap() {
   const m = mapIn('ov-map');
   if (!m) return;
   const segs = segments().filter(s => !AIR.has(s.hub)), bases = new Set(segs.map(s => s.hub)), pts = [], spurs = new Set();
-  segs.forEach((s, n) => {
+  if (!DRIVE) segs.forEach((s, n) => {
     if (n) { const a = segs[n - 1].hub; line(m, [HUB[a].ll, HUB[s.hub].ll], leg(a, s.hub).m === 'Flight' ? 'route fly' : 'route'); }
   });
   // Day trips: a dashed spur from where you set off that day (Nagoya for Toyota City, even on the day you move from Tokyo).
+  // Road trips draw every drive instead, home included, and pin the places you stop on the way.
   const pinned = new Set();
   S.days.forEach((d, i) => dayInfo(i).legs.forEach(({ from, to }) => {
+    if (DRIVE) {
+      const k = [from, to].sort().join('|');
+      if (!spurs.has(k)) { spurs.add(k); line(m, [HUB[from].ll, HUB[to].ll], 'route'); }
+      [from, to].forEach(a => {
+        if (bases.has(a) || pinned.has(a)) return;
+        pinned.add(a); pts.push(HUB[a].ll);
+        pin(m, HUB[a].ll, 'trip', '', esc(short(a)) + (AIR.has(a) ? ' · home' : '')).on('click', () => { location.hash = '#day/' + i; });
+      });
+      return;
+    }
     if (bases.has(to) || AIR.has(to) || AIR.has(from) || spurs.has(from + '|' + to)) return;
     spurs.add(from + '|' + to);
     line(m, [HUB[from].ll, HUB[to].ll], 'spur');
@@ -320,11 +356,11 @@ const stopPop = (s, c, j, at) => '<b>' + (j + 1) + '. ' + esc(s.n) + '</b>' + ba
 const foodPop = f => '<b>' + esc(f.n) + '</b>' + (f.jp ? ' <span class="meta">' + esc(f.jp) + '</span>' : '') +
   '<p>' + esc(f.kind) + (f.cost ? ' · ' + esc(f.cost) : '') + '</p>' + (f.why ? '<p class="meta">' + esc(f.why) + '</p>' : '') +
   '<p class="meta">' + [esc(f.area), seatsText(f), esc(f.book), esc(f.hours), f.closed && f.closed.length ? 'closed ' + f.closed.map(x => WEEK[x]).join('/') : ''].filter(Boolean).join(' · ') + '</p>' +
-  '<p class="meta">' + (f.dist != null ? walkText(f.dist) + ' from your stops · ' : '') + ext(mapsUrl((f.jp || f.n) + ' ' + hubName(f.a)), 'Google Maps') + (S.tried[f.id] ? ' · ✓ Been' : '') + '</p>';
+  '<p class="meta">' + (f.dist != null ? awayText(f.dist) + ' from your stops · ' : '') + ext(mapsUrl((f.jp || f.n) + ' ' + hubName(f.a)), 'Google Maps') + (S.tried[f.id] ? ' · ✓ Been' : '') + '</p>';
 const ideaPop = (i, x) => {
   const c = CAT[x.k];
   return '<b>' + esc(c.n) + '</b>' + badges(c) + (c.d ? '<p>' + esc(c.d) + '</p>' : '') + '<p class="meta">' + ideaMeta(c) + '</p>' +
-    '<p class="fit">' + (x.ok ? walkText(x.dist) + ' from your stops · day becomes ' + dur(x.tot) + ' (' + pace(x.tot)[0] + ')' : 'Clashes with this day’s times as planned; check the timeline if you add it.') + '</p>' +
+    '<p class="fit">' + (x.ok ? awayText(x.dist) + ' from your stops · day becomes ' + dur(x.tot) + ' (' + pace(x.tot)[0] + ')' : 'Clashes with this day’s times as planned; check the timeline if you add it.') + '</p>' +
     '<p class="pbtn"><button type="button" data-act="addk" data-k="' + x.k + '" data-d="' + i + '">Add to Day ' + (i + 1) + '</button>' + ext(stopMap(c.n, c.a, c.ll), 'map') + ext(photosUrl(c.n + ' ' + hubName(c.a)), 'photos') + '</p>';
 };
 
@@ -336,7 +372,7 @@ function drawDayMap(i, I, picks) {
   d.stops.forEach(s => {
     const c = CAT[s.k];
     if (!c || !c.ll) { prev = null; return; }
-    if (prev && prev.a === s.a) { const w = walkMin(prev.ll, c.ll); line(m, [prev.ll, c.ll], w <= 45 ? 'walk' : 'hop', walkText(w)); }
+    if (prev && prev.a === s.a) { const w = awayMin(prev.ll, c.ll); line(m, [prev.ll, c.ll], !DRIVE && w <= 45 ? 'walk' : 'hop', awayText(w)); }
     pts.push(c.ll);
     prev = { a: s.a, ll: c.ll };
   });
@@ -378,7 +414,7 @@ function renderOverview() {
   S.days.forEach((_, i) => { travel += dayInfo(i).tr; });
 
   const versions = VERS.length > 1 ? '<nav class="versions" aria-label="Plan versions">' + VERS.map(v => {
-    const days = v === VER ? S.days : verDays(v), c = v === VER ? C : costOf(days, (v.budget && v.budget.flights) || BASE.budget.flights), a = away(days.length);
+    const days = v === VER ? S.days : verDays(v), c = v === VER ? C : costOf(days, (v.budget && v.budget.flights) || BASE.budget.flights, v), a = away(days.length);
     return '<a href="' + esc(verUrl(v.id)) + '#overview"' + (v === VER ? ' aria-current="true"' : '') + '><b>' + esc(v.name || v.id) + '</b>' +
       '<small>' + span(0, days.length - 1) + ' · ' + plural(days.length, 'day') + ' · ~' + usd(c.total) + ' each</small>' + (a ? '<small>' + plural(a.pto, 'PTO day') + ' · back ' + dayName(a.back) + '</small>' : '') + '</a>';
   }).join('') + '</nav>' : '';
@@ -386,25 +422,26 @@ function renderOverview() {
   $('ov-top').innerHTML = versions + (TRIP.intro ? '<p class="lede">' + esc(TRIP.intro) + '</p>' : '') + '<div class="glance">' +
     tile('Trip', plural(N, 'day'), plural(nights, 'night') + ' in ' + plural(new Set(st.map(s => s.hub)).size, 'place') + ' · ' + span(0, N - 1)) +
     (A ? tile('Time off', plural(A.pto, 'PTO day'), 'Back at work ' + dayName(A.back)) : '') +
-    tile('Cost per person', '~' + usd(C.total), 'All in, with flights', '#prep') +
-    tile('Still to book', toBook ? String(toBook) : 'Done', toBook ? (hotelsLeft ? plural(hotelsLeft, 'hotel stay') + (toBook > hotelsLeft ? ', ' + plural(toBook - hotelsLeft, 'other booking') : '') : 'Tickets, seats and forms') : 'Everything is booked', '#prep') + '</div>';
+    tile('Cost per person', '~' + usd(C.total), TB.flights.length ? 'All in, with flights' : 'All in', '#prep') +
+    tile('Still to book', toBook ? String(toBook) : 'Done', toBook ? (hotelsLeft ? plural(hotelsLeft, W.stay) + (toBook > hotelsLeft ? ', ' + plural(toBook - hotelsLeft, 'other booking') : '') : 'Tickets, seats and forms') : 'Everything is booked', '#prep') + '</div>';
 
   // Where you sleep: one row per stay (numbered like the map), then the flight home.
   const rooms = TRIP.rooms ? ' · ' + esc(TRIP.rooms) + ' a night' : '';
   const stayRow = (s, j) => {
     const h = HUB[s.hub], n = s.to - s.from + 1, from = j ? st[j - 1].hub : TRIP.start, L = from !== s.hub && leg(from, s.hub);
-    const how = j || L ? esc(L.m) + ' ' + dur(L.t) + ' from ' + esc(short(from)) : '✈ Land Day 1';
+    const how = j || L ? esc(L.m) + ' ' + dur(L.t) + ' from ' + esc(short(from)) : W.start;
     const where = h.hotel ? '🏨 ' + (h.hotelUrl ? ext(h.hotelUrl, esc(h.hotel)) : esc(h.hotel)) : h.stay ? 'Stay: ' + esc(h.stay) : '';
     const done = !!S.booked[s.id];
     return '<li class="stay' + (done ? ' done' : '') + '"><span class="num">' + (j + 1) + '</span>' +
       '<div class="sw"><a href="#day/' + s.from + '">' + esc(hubName(s.hub)) + '</a> <span class="meta">' + span(s.from, s.to) + ' · ' + plural(n, 'night') + '</span>' +
       '<small>' + how + (where ? ' · ' + where : '') + (h.rooms ? ' · ' + esc(h.rooms) : '') + '</small></div>' +
-      '<span class="pp" title="Hotel, per person">~' + usd(n * rateOf(s.hub)) + '<small>each</small></span>' +
+      '<span class="pp" title="' + W.lodgingOne + ', per person">~' + usd(n * rateOf(s.hub)) + '<small>each</small></span>' +
       '<label class="bk"><input type="checkbox" data-book="' + s.id + '"' + (done ? ' checked' : '') + '> Booked</label></li>';
   };
   const last = S.days.length - 1, out = AIR.has(S.days[last].sleep) ? S.days[last].sleep : null;
-  const flyRow = out ? '<li class="stay fly"><span class="num">✈</span><div class="sw"><a href="#day/' + last + '">Fly home</a> <span class="meta">' + dayName(dateOf(last)) + '</span>' +
-    '<small>From ' + esc(hubName(out)) + (st.length ? ' · ' + esc(leg(st[st.length - 1].hub, out).m) + ' ' + dur(leg(st[st.length - 1].hub, out).t) + ' from ' + esc(short(st[st.length - 1].hub)) : '') + '</small></div></li>' : '';
+  const lastLeg = st.length ? esc(leg(st[st.length - 1].hub, out).m) + ' ' + dur(leg(st[st.length - 1].hub, out).t) + ' from ' + esc(short(st[st.length - 1].hub)) : '';
+  const flyRow = out ? '<li class="stay fly"><span class="num">' + W.homeIcon + '</span><div class="sw"><a href="#day/' + last + '">' + esc(W.homeRow) + '</a> <span class="meta">' + dayName(dateOf(last)) + '</span>' +
+    '<small>' + (DRIVE ? lastLeg : 'From ' + esc(hubName(out)) + (lastLeg ? ' · ' + lastLeg : '')) + '</small></div></li>' : '';
   $('ov-stays').innerHTML = '<h2>Where you sleep</h2><p class="meta sub">' + (TRIP.party ? TRIP.party + ' of you' : plural(st.length, 'stay')) + rooms + ' · ~' + Math.round(travel) + 'h getting around in all</p>' +
     '<ol class="panel stays">' + st.map(stayRow).join('') + flyRow + '</ol>';
   drawRouteMap();
@@ -421,7 +458,7 @@ function renderOverview() {
       (chips.length ? '<span class="chips">' + chips.map(chip).join('') + '</span>' : '') + '</a></li>';
   };
   $('ov-body').innerHTML = '<div class="ovcols"><section><h2>What it costs</h2><div class="panel"><p class="sum"><b>~' + usd(C.total) + '</b> per person · ' + landed(C) + '</p>' + costBars(C.rows) +
-    '<p class="meta">Hotels assume ' + (TRIP.rooms ? esc(TRIP.rooms) : 'shared rooms') + '. <a href="#prep">Change the assumptions in Prep →</a></p></div></section>' +
+    '<p class="meta">' + W.lodging + ' assume ' + (TRIP.rooms ? esc(TRIP.rooms) : 'shared rooms') + '. <a href="#prep">Change the assumptions in Prep →</a></p></div></section>' +
     (musts.length ? '<section><h2>Don’t miss</h2><ul class="panel musts">' + musts.map(must).join('') + '</ul></section>' : '') + '</div>';
 }
 
@@ -437,7 +474,7 @@ function renderDays() {
       '<span class="pace ' + pc + '" title="' + pl + ' · ' + dur(I.tot) + '">' + (pc === 'p-ok' ? '<span class="vh">' + pl + '</span>' : pl) + (I.w.length ? ' ⚠' + I.w.length : '') + '</span></a>';
   };
   $('v-days').innerHTML = segments().map(seg => {
-    let html = '<h2 class="seg">' + (AIR.has(seg.hub) ? 'Fly home' : esc(hubName(seg.hub)) + '<small>' + span(seg.from, seg.to) + ' · ' + plural(seg.to - seg.from + 1, 'night') + '</small>') + '</h2>';
+    let html = '<h2 class="seg">' + (AIR.has(seg.hub) ? W.homeRow : esc(hubName(seg.hub)) + '<small>' + span(seg.from, seg.to) + ' · ' + plural(seg.to - seg.from + 1, 'night') + '</small>') + '</h2>';
     for (let i = seg.from; i <= seg.to; i++) html += row(i);
     return html;
   }).join('') +
@@ -447,19 +484,19 @@ function renderDays() {
 function nearbyFood(i) {
   const d = S.days[i], hubs = dayHubs(i), pts = d.stops.map(s => CAT[s.k] && CAT[s.k].ll).filter(Boolean);
   const open = FOOD.filter(f => f.ll && !closedOn(f, i));
-  const near = open.filter(f => hubs.has(f.a) && pts.length).map(f => ({ ...f, walk: Math.min(...pts.map(p => walkMin(p, f.ll))) })).filter(f => f.walk <= 30).sort((a, b) => a.walk - b.walk);
+  const near = open.filter(f => hubs.has(f.a) && pts.length).map(f => ({ ...f, walk: Math.min(...pts.map(p => awayMin(p, f.ll))) })).filter(f => f.walk <= NEAR).sort((a, b) => a.walk - b.walk);
   const home = AIR.has(d.sleep) ? fromHub(i) : d.sleep;
   return near.length ? near.slice(0, 4) : open.filter(f => f.a === home).slice(0, 4);
 }
-// For the day map: every idea not on the plan and every restaurant within a 30-min walk of the day's stops, skipping
+// For the day map: every idea not on the plan and every restaurant within NEAR minutes (a walk, or a drive on road trips) of the day's stops, skipping
 // what's closed (or not on) that day. With no mapped stops, the restaurants where you sleep.
 function nearbyPicks(i) {
   const d = S.days[i], hubs = dayHubs(i), ds = iso(dateOf(i)), pts = d.stops.map(s => CAT[s.k] && CAT[s.k].ll).filter(Boolean);
   if (!pts.length) return { food: nearbyFood(i), ideas: [] };
-  const dist = ll => Math.min(...pts.map(p => walkMin(p, ll)));
-  const food = FOOD.filter(f => f.ll && hubs.has(f.a) && !closedOn(f, i)).map(f => ({ ...f, dist: dist(f.ll) })).filter(f => f.dist <= 30);
+  const dist = ll => Math.min(...pts.map(p => awayMin(p, ll)));
+  const food = FOOD.filter(f => f.ll && hubs.has(f.a) && !closedOn(f, i)).map(f => ({ ...f, dist: dist(f.ll) })).filter(f => f.dist <= NEAR);
   const ideas = ideaKeys().filter(k => { const c = CAT[k]; return c.ll && hubs.has(c.a) && !closedOn(c, i) && (!c.dates || c.dates.includes(ds)); })
-    .map(k => ({ k, dist: dist(CAT[k].ll) })).filter(x => x.dist <= 30).map(x => ({ ...tryAdd(i, x.k), ...x }));
+    .map(k => ({ k, dist: dist(CAT[k].ll) })).filter(x => x.dist <= NEAR).map(x => ({ ...tryAdd(i, x.k), ...x }));
   return { food, ideas };
 }
 
@@ -478,7 +515,7 @@ function renderDay(i) {
   const legRow = l => '<li class="leg' + (l.L.m === 'Bus' ? ' bus' : '') + '">' + fold('leg-' + i + '-' + l.at + '-' + l.to,
     '<b>' + esc(l.L.m) + ' ' + dur(l.L.t) + '</b> → ' + esc(short(l.to)) + ' <small>leave ~' + clock(l.dep) + '</small>', '',
     '<ol>' + l.L.how.map(x => '<li>' + esc(x) + '</li>').join('') + '</ol><p class="meta">' + [esc(hubName(l.from)) + ' → ' + esc(hubName(l.to)),
-      l.L.fare && l.L.m !== 'Flight' ? '~' + money(l.L.fare) : '', l.L.est ? '<span class="est">rough estimate</span>' : ''].filter(Boolean).join(' · ') + '</p>') + '</li>';
+      l.L.fare && l.L.m !== 'Flight' ? '~' + money(l.L.fare) + W.fare : '', l.L.est ? '<span class="est">rough estimate</span>' : ''].filter(Boolean).join(' · ') + '</p>') + '</li>';
   const stopRow = (s, j) => {
     const c = CAT[s.k] || {}, at = I.tm[j][0], om = openMeta(c);
     const body = c.sys ? '' : (c.d ? '<p>' + esc(c.d) + '</p>' : '') + (om ? '<p class="meta">' + om + '</p>' : '') +
@@ -495,10 +532,10 @@ function renderDay(i) {
   d.stops.forEach((s, j) => { I.legs.filter(l => l.at === j).forEach(l => { rows += legRow(l); }); rows += stopRow(s, j); });
   I.legs.filter(l => l.at === d.stops.length).forEach(l => { rows += legRow(l); });
 
-  const hubOpts = v => options(Object.keys(HUB).map(k => [k, AIR.has(k) ? 'Flight home' : hubName(k)]), v);
+  const hubOpts = v => options(Object.keys(HUB).map(k => [k, AIR.has(k) ? W.homeOpt : hubName(k)]), v);
   const ideaOpts = '<option value="">Add from ideas…</option>' + hubOrder().map(a => { const ks = ideaKeys().filter(k => CAT[k].a === a); return ks.length ? '<optgroup label="' + esc(hubName(a)) + '">' + options(ks.map(k => [k, CAT[k].n])) + '</optgroup>' : ''; }).join('');
   const home = AIR.has(d.sleep) ? fromHub(i) : d.sleep;
-  const editTop = !ui.edit ? '' : '<div class="editbar"><label>' + (i ? 'Start' : 'Land') + ' <select data-act="st" data-d="' + i + '">' + options(steps(5, 20).map(h => [h, clock(h)]), d.st ?? 8.5) + '</select></label>' +
+  const editTop = !ui.edit ? '' : '<div class="editbar"><label>' + (i ? 'Start' : W.land) + ' <select data-act="st" data-d="' + i + '">' + options(steps(5, 20).map(h => [h, clock(h)]), d.st ?? 8.5) + '</select></label>' +
       '<label>Sleep in <select data-act="sleep" data-d="' + i + '">' + hubOpts(d.sleep) + '</select></label></div>';
   const editAdd = !ui.edit ? '' : '<div class="addrow"><select data-act="add" data-d="' + i + '" aria-label="Add a stop to this day">' + ideaOpts + '</select>' +
       '<input id="cname" placeholder="Or add your own stop (name)" aria-label="Custom stop name">' +
@@ -508,14 +545,14 @@ function renderDay(i) {
   $('day-body').innerHTML = editTop + '<ol class="tl">' + rows + '</ol>' + editAdd +
     (route ? '<p class="meta">' + ext(route, 'Route in Google Maps ↗') + '</p>' : '') +
     (food.length ? '<div class="side"><h3>Eat nearby</h3><ul>' + food.map(f => '<li>' + ext(mapsUrl((f.jp || f.n) + ' ' + hubName(f.a)), esc(f.n)) +
-      ' <span class="meta">' + esc(f.kind) + (f.walk != null ? ' · ' + walkText(f.walk) : '') + '</span></li>').join('') + '</ul><p class="meta"><a href="#food">All food →</a></p></div>' : '');
+      ' <span class="meta">' + esc(f.kind) + (f.walk != null ? ' · ' + awayText(f.walk) : '') + '</span></li>').join('') + '</ul><p class="meta"><a href="#food">All food →</a></p></div>' : '');
 }
 
 // Filters: a City and a Type dropdown, with a count.
-const TAGS = [['all', 'All types'], ['anime', 'Games & anime'], ['tech', 'Tech'], ['culture', 'Shrines & castles'], ['shopping', 'Shopping & flagships'], ['night', 'Nightlife'], ['local', 'Local & quirky'], ['craft', 'Crafts & workshops'], ['food', 'Food & drink'], ['views', 'Views & nature']];
+const TAGS = TRIP.tags ? [['all', 'All types'], ...TRIP.tags] : [['all', 'All types'], ['anime', 'Games & anime'], ['tech', 'Tech'], ['culture', 'Shrines & castles'], ['shopping', 'Shopping & flagships'], ['night', 'Nightlife'], ['local', 'Local & quirky'], ['craft', 'Crafts & workshops'], ['food', 'Food & drink'], ['views', 'Views & nature']];
 const TAG_NAME = Object.fromEntries(TAGS.slice(1));
 const filterRow = (cityKey, hubs, typeKey, types, count) => '<div class="filters">' +
-  '<select data-act="pick" data-g="' + cityKey + '" aria-label="City">' + options([['all', 'All cities'], ...hubs.map(a => [a, short(a)])], ui[cityKey]) + '</select>' +
+  '<select data-act="pick" data-g="' + cityKey + '" aria-label="City">' + options([['all', W.city], ...hubs.map(a => [a, short(a)])], ui[cityKey]) + '</select>' +
   '<select data-act="pick" data-g="' + typeKey + '" aria-label="Type">' + options(types, ui[typeKey]) + '</select><span class="meta">' + count + '</span></div>';
 
 function renderIdeas() {
@@ -526,7 +563,7 @@ function renderIdeas() {
     const c = CAT[k], { best, base, fallback } = bestFit(k), to = best ? best.i : fallback;
     const ride = base ? 'day trip from ' + esc(short(base)) + ', ' + dur(leg(base, c.a).t) + ' each way' : '';
     const fitText = best
-      ? 'Fits best on <b>Day ' + (best.i + 1) + '</b> (' + dayName(dateOf(best.i)) + ')' + ' · ' + (ride || (best.near ? walkText(best.walk) + ' from ' + esc(label(best.near.n)) : best.at === S.days[best.i].stops.findIndex(s => !isSys(s.k)) ? 'first thing that day' : 'end of the day')) + ' · day becomes ' + dur(best.tot) + ' (' + pace(best.tot)[0] + ')'
+      ? 'Fits best on <b>Day ' + (best.i + 1) + '</b> (' + dayName(dateOf(best.i)) + ')' + ' · ' + (ride || (best.near ? awayText(best.walk) + ' from ' + esc(label(best.near.n)) : best.at === S.days[best.i].stops.findIndex(s => !isSys(s.k)) ? 'first thing that day' : 'end of the day')) + ' · day becomes ' + dur(best.tot) + ' (' + pace(best.tot)[0] + ')'
       : (ride ? 'A ' + ride + ', but no day has room as planned.' : 'No day has room as planned; pick one anyway.');
     const type = (c.tags || []).map(t => TAG_NAME[t]).find(Boolean);
     const facts = [dur(c.h), type, c.fee ? '~' + money(c.fee) : '', base ? 'day trip' : '', c.after >= 17 || (c.open && c.open[1] >= 21) ? 'evening' : ''].filter(Boolean).join(' · ');
@@ -548,11 +585,11 @@ function renderIdeas() {
       '<ul class="list">' + ks.filter(k => CAT[k].a === a).sort(order).map(row).join('') + '</ul>').join('') : '<p class="meta">No ideas match. Try All cities or All types.</p>');
 }
 
-const FOOD_TYPES = [['all', 'All types'], ['noodles', 'Ramen & noodles'], ['seafood', 'Sushi & seafood'], ['izakaya', 'Izakaya & bars'], ['meat', 'Beef, BBQ & katsu'], ['local', 'Local specialties'], ['casual', 'Casual & quick'], ['sweets', 'Sweets & cafés']];
+const FOOD_TYPES = TRIP.foodTypes ? [['all', 'All types'], ...TRIP.foodTypes] : [['all', 'All types'], ['noodles', 'Ramen & noodles'], ['seafood', 'Sushi & seafood'], ['izakaya', 'Izakaya & bars'], ['meat', 'Beef, BBQ & katsu'], ['local', 'Local specialties'], ['casual', 'Casual & quick'], ['sweets', 'Sweets & cafés']];
 function nearestStop(f) {
   let best = null;
-  if (f.ll) S.days.forEach((d, i) => !closedOn(f, i) && d.stops.forEach(s => { const c = CAT[s.k]; if (c && c.ll && s.a === f.a) { const w = walkMin(c.ll, f.ll); if (!best || w < best.walk) best = { i, s, walk: w }; } }));
-  return best && best.walk <= 30 ? best : null;
+  if (f.ll) S.days.forEach((d, i) => !closedOn(f, i) && d.stops.forEach(s => { const c = CAT[s.k]; if (c && c.ll && s.a === f.a) { const w = awayMin(c.ll, f.ll); if (!best || w < best.walk) best = { i, s, walk: w }; } }));
+  return best && best.walk <= NEAR ? best : null;
 }
 function renderFood() {
   const hubs = hubOrder().filter(a => FOOD.some(f => f.a === a));
@@ -564,13 +601,13 @@ function renderFood() {
     const facts = [esc(f.kind), sym.repeat(f.price || 1), near ? 'near Day ' + (near.i + 1) : ''].filter(Boolean).join(' · ');
     const body = (f.why ? '<p>' + esc(f.why) + '</p>' : '') +
       '<p class="meta">' + [esc(f.cost), esc(f.area), seatsText(f), esc(f.book), esc(f.hours), f.closed && f.closed.length ? 'closed ' + f.closed.map(x => WEEK[x]).join('/') : ''].filter(Boolean).join(' · ') + '</p>' +
-      (near ? '<p class="meta">Near <a href="#day/' + near.i + '">Day ' + (near.i + 1) + '</a>: ' + esc(label(near.s.n)) + ', ' + walkText(near.walk) + '</p>' : '') +
+      (near ? '<p class="meta">Near <a href="#day/' + near.i + '">Day ' + (near.i + 1) + '</a>: ' + esc(label(near.s.n)) + ', ' + awayText(near.walk) + '</p>' : '') +
       '<p class="meta">' + ext(mapsUrl((f.jp || f.n) + ' ' + hubName(f.a)), 'Google Maps') + (f.src ? ' · ' + ext(f.src, esc(f.rating || 'Reviews')) : '') + '</p>';
     return '<li' + (done ? ' class="done"' : '') + '>' + fold('food-' + f.id, esc(f.n) + (f.jp ? '<small>' + esc(f.jp) + '</small>' : ''), facts, body) +
       '<label class="tick"><input type="checkbox" data-tried="' + esc(f.id) + '"' + (done ? ' checked' : '') + '> Been</label></li>';
   };
   const tips = TRIP.foodTips ? TRIP.foodTips.map(t => [].concat(t)).filter(([, a]) => !a || HUB[a]).map(([t]) => t) : [];
-  $('v-food').innerHTML = (tips.length ? '<details class="tipsbox" data-id="foodtips"><summary>How to eat well without the lines <span class="meta">· ' + plural(tips.length, 'tip') + '</span></summary><ul>' +
+  $('v-food').innerHTML = (tips.length ? '<details class="tipsbox" data-id="foodtips"><summary>' + esc(W.foodTips) + ' <span class="meta">· ' + plural(tips.length, 'tip') + '</span></summary><ul>' +
       tips.map(t => '<li>' + esc(t) + '</li>').join('') + '<li>Hours and closed days change; check Google Maps the day before.</li></ul></details>' : '') +
     filterRow('foodCity', hubs, 'foodType', types, been + ' of ' + FOOD.length + ' tried') +
     (list.length ? hubs.filter(a => list.some(f => f.a === a)).map(a => '<h2 class="hub">' + esc(hubName(a)) + '<small>' + daysText(daysIn(a)) + '</small></h2>' +
@@ -592,7 +629,7 @@ function renderPrep() {
   $('v-prep').innerHTML =
     (items.length ? '<h2>Book by</h2><ul class="list book">' + items.map(row).join('') + '</ul>' : '') +
     '<h2>Budget per person</h2><div class="panel budget"><p class="tot" id="btot"></p><div id="brows"></div><p class="note" id="bnote"></p>' +
-    '<details class="assume" data-id="assume"><summary>Change the assumptions</summary><p class="meta">Hotels are per person (two to a twin room). Fares and entry fees follow the plan. Flight prices move fast.</p><div class="in" id="bin"></div></details></div>' +
+    '<details class="assume" data-id="assume"><summary>Change the assumptions</summary><p class="meta">' + esc(W.assume) + '</p><div class="in" id="bin"></div></details></div>' +
     (tips.length ? '<details class="tipsbox" data-id="tips"><summary>' + esc(TRIP.tipsTitle || 'Logistics') + ' <span class="meta">· ' + plural(tips.length, 'tip') + '</span></summary><div class="tips">' +
       tips.map(([h, t]) => '<p><b>' + esc(h) + '</b> ' + esc(t) + '</p>').join('') + '</div></details>' : '') +
     '<div class="foot"><p class="meta">Edits are saved in this browser only. Reset keeps your budget and checkboxes.</p><p class="textbtns"><button type="button" data-act="copy">Copy plan as text</button><button type="button" data-act="reset">Reset to the default plan</button></p></div>' +
@@ -601,50 +638,55 @@ function renderPrep() {
 }
 
 /* ----- budget ----- */
-const BDEF = { fx: TRIP.currency.perUsd, food: TB.foodDefault, local: TB.local, misc: TB.misc, rate: { ...TB.rate }, fl: {} };
+const BDEF = { fx: TRIP.currency.perUsd, food: TB.foodDefault, local: TB.local, misc: TB.misc, rate: {}, fl: {} };   // rate: only prices you change
 function renderBudgetInputs() {
   if (!S.b) S.b = JSON.parse(JSON.stringify(BDEF));
   const b = S.b, n = nightsBy();
   const row = (id, l, v, step) => '<label for="' + id + '">' + l + '</label><input id="' + id + '" type="number" inputmode="decimal" min="0" step="' + (step || 1) + '" value="' + v + '">';
-  $('bin').innerHTML = '<h3>Flights</h3>' + TB.flights.map(f => row('b-f-' + f.id, esc(f.label) + ' ($)', b.fl && b.fl[f.id] != null ? b.fl[f.id] : f.usd, 10)).join('') +
-    '<h3>Hotel per person per night ($)</h3>' + Object.keys(n).map(k => row('b-r-' + k, esc(hubName(k)) + ' × ' + plural(n[k], 'night'), rateOf(k), 5)).join('') +
+  $('bin').innerHTML = (TB.flights.length ? '<h3>Flights</h3>' + TB.flights.map(f => row('b-f-' + f.id, esc(f.label) + ' ($)', b.fl && b.fl[f.id] != null ? b.fl[f.id] : f.usd, 10)).join('') : '') +
+    '<h3>' + W.lodgingOne + ' per person per night ($)</h3>' + Object.keys(n).map(k => row('b-r-' + k, esc(hubName(k)) + ' × ' + plural(n[k], 'night'), rateOf(k), 5)).join('') +
     '<h3>Each day</h3><label for="b-food">Food per day</label><select id="b-food">' + TB.food.map(([v, t]) => '<option value="' + v + '"' + (+b.food === v ? ' selected' : '') + '>' + t + ' ' + money(v) + '</option>').join('') + '</select>' +
-    row('b-local', 'Subways & buses (' + CUR + '/day)', b.local, 100) + row('b-misc', 'Souvenirs & extras ($)', b.misc, 25) + row('b-fx', CUR + ' per $1', b.fx, 1);
+    row('b-local', W.localInput + ' (' + CUR + '/day)', b.local, ROUND) + row('b-misc', 'Souvenirs & extras ($)', b.misc, 25) + (TRIP.currency.perUsd === 1 ? '' : row('b-fx', CUR + ' per $1', b.fx, 1));
   calcBudget();
 }
-const rateOf = k => +((S.b || BDEF).rate[k] ?? TB.rate[k] ?? TB.defaultRate);
-// Per-person cost in dollars of a plan ([{sleep, stops:[{k, a}]}]) with these flights, from the budget assumptions.
-// Train fares follow the same legs as dayInfo(), so it works for versions that aren't open too.
-function costOf(days, flights) {
+// Lodging per person per night at a place in a version: the price you typed, else the trip file's. A version with its
+// own budget.rate saves your prices under 'version:place'; the others share plain keys.
+const ownRate = v => v && v.budget && v.budget.rate;
+const rateKey = (k, v = VER) => ownRate(v) ? v.id + ':' + k : k;
+const rateOf = (k, v = VER) => +(((S.b || BDEF).rate || {})[rateKey(k, v)] ?? (ownRate(v) || BASE.budget.rate || {})[k] ??
+  (v && v.budget && v.budget.defaultRate) ?? BASE.budget.defaultRate);
+// Per-person cost in dollars of a plan ([{sleep, stops:[{k, a}]}]) in version v with these flights, from the budget
+// assumptions. Train fares follow the same legs as dayInfo(), so it works for versions that aren't open too.
+function costOf(days, flights, v = VER) {
   const b = S.b || BDEF, fx = +b.fx || TRIP.currency.perUsd, n = days.length;
   let cur = TRIP.start, rail = 0, fees = 0, hotel = 0;
   days.forEach(d => {
     d.stops.forEach(s => { if (s.a !== cur) { rail += fare(cur, s.a); cur = s.a; } fees += (ALL.CAT[s.k] && ALL.CAT[s.k].fee) || 0; });
     if (d.sleep !== cur) { rail += fare(cur, d.sleep); cur = d.sleep; }
-    if (!AIR.has(d.sleep)) hotel += rateOf(d.sleep);
+    if (!AIR.has(d.sleep)) hotel += rateOf(d.sleep, v);
   });
   const fl = flights.reduce((t, f) => t + +(b.fl && b.fl[f.id] != null ? b.fl[f.id] : f.usd), 0);
-  const rows = [['Flights', fl], ['Hotels', hotel], ['Food', b.food * n / fx], ['Trains & buses', rail / fx], ['Local transit', b.local * n / fx], ['Tickets & entry', fees / fx], ['Souvenirs & extras', +b.misc]];
+  const rows = [['Flights', fl], [W.lodging, hotel], ['Food', b.food * n / fx], [W.transit, rail / fx], [W.local, b.local * n / fx], ['Tickets & entry', fees / fx], ['Souvenirs & extras', +b.misc]].filter(r => r[0] !== 'Flights' || flights.length);
   return { rows, total: rows.reduce((t, r) => t + r[1], 0), flights: fl, rail, days: n };
 }
-const landed = C => usd(C.total - C.flights) + ' once you land (~' + usd((C.total - C.flights) / C.days) + '/day)';
+const landed = C => TB.flights.length ? usd(C.total - C.flights) + ' once you land (~' + usd((C.total - C.flights) / C.days) + '/day)' : '~' + usd(C.total / C.days) + '/day';
 // Cost categories as bars, largest first.
 const costBars = rows => {
   const mx = Math.max(...rows.map(r => r[1]));
-  return '<div class="rows">' + rows.slice().sort((a, b) => b[1] - a[1]).map(([l, v]) => '<div class="r' + (v === mx ? ' hl' : '') + '" title="' + l + ': ' + usd(v) + '"><span>' + l + '</span><div class="tr"><div style="width:' + (v / mx * 100).toFixed(1) + '%"></div></div><b>' + usd(v) + '</b></div>').join('') + '</div>';
+  return '<div class="rows">' + rows.filter(r => r[1] > 0).sort((a, b) => b[1] - a[1]).map(([l, v]) => '<div class="r' + (v === mx ? ' hl' : '') + '" title="' + l + ': ' + usd(v) + '"><span>' + l + '</span><div class="tr"><div style="width:' + (v / mx * 100).toFixed(1) + '%"></div></div><b>' + usd(v) + '</b></div>').join('') + '</div>';
 };
 function calcBudget() {
   const C = costOf(S.days, TB.flights);
   $('btot').innerHTML = usd(C.total) + '<small>per person for ' + C.days + ' days · ' + landed(C) + '</small>';
   $('brows').innerHTML = costBars(C.rows);
-  $('bnote').textContent = 'Individual train and bus tickets total about ' + money(C.rail) + '. ' + (TB.note || '');
+  $('bnote').textContent = W.transitNote + ' ' + money(C.rail) + '. ' + (TB.note || '');
 }
 
 /* ----- share ----- */
 async function copyPlan(btn) {
   const txt = S.days.map((d, i) => {
     const I = dayInfo(i);
-    return dayName(dateOf(i)) + ' — sleep: ' + (AIR.has(d.sleep) ? 'flight home' : hubName(d.sleep)) + '\n' +
+    return dayName(dateOf(i)) + ' — sleep: ' + (AIR.has(d.sleep) ? W.home : hubName(d.sleep)) + '\n' +
       d.stops.map((s, j) => '  • ' + (CAT[s.k] && CAT[s.k].at != null ? clock(I.tm[j][0]) : slot(I.tm[j][0])) + ': ' + s.n + ' (' + hubName(s.a) + ')').join('\n') +
       (I.legs.length ? '\n  Travel: ' + I.legs.map(l => hubName(l.from) + '→' + hubName(l.to) + ' ' + l.L.m + ' ' + dur(l.L.t)).join('; ') : '');
   }).join('\n\n');
@@ -718,7 +760,7 @@ document.addEventListener('input', e => {
   if (!t.id || !t.id.startsWith('b-') || t.id === 'b-food') return;
   const b = S.b, v = +t.value;
   if (t.id.startsWith('b-f-')) { b.fl = b.fl || {}; b.fl[t.id.slice(4)] = v; }
-  else if (t.id.startsWith('b-r-')) b.rate[t.id.slice(4)] = v;
+  else if (t.id.startsWith('b-r-')) { b.rate = b.rate || {}; b.rate[rateKey(t.id.slice(4))] = v; }
   else b[{ 'b-local': 'local', 'b-misc': 'misc', 'b-fx': 'fx' }[t.id]] = v;
   calcBudget(); save();
 });
