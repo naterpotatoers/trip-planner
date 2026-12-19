@@ -418,11 +418,13 @@ function drawDayMap(i, I, picks) {
 /* ================= weather ================= */
 // From Open-Meteo (free, no key, open to any site, so it works from file:// and the deployed site alike): the forecast
 // for days in the next 16, else the same dates averaged over the last 10 years. One request covers every place. Answers
-// are kept in localStorage (forecasts 3 hours, history 30 days) and reused when offline.
+// are kept in localStorage (forecasts 3 hours, history 30 days) and reused when offline. US places also get the National
+// Weather Service's active watches, warnings and advisories (open to any site too), which it issues a day or two ahead.
 const WX = 'trip-planner:wx:' + TRIP.id, HOUR = 36e5, WX_DAYS = 16, wxMem = {};
 let wxTok = 0;
 const WMO = [[0, '☀️', 'Sunny'], [1, '🌤️', 'Mostly sunny'], [2, '⛅', 'Partly cloudy'], [3, '☁️', 'Cloudy'], [48, '🌫️', 'Fog'], [57, '🌦️', 'Drizzle'],
   [67, '🌧️', 'Rain'], [77, '🌨️', 'Snow'], [82, '🌦️', 'Showers'], [86, '🌨️', 'Snow showers'], [99, '⛈️', 'Thunderstorms']];
+const FOG = [45, 48], inUS = ll => ll[0] > -125 && ll[0] < -66 && ll[1] > 24 && ll[1] < 50;
 const deg = v => Math.round(v) + '°';
 const hm = t => +t.slice(11, 13) + t.slice(14, 16) / 60;   // '2026-12-19T16:52' (local) → 16.87
 const daylight = (rise, set) => rise && set ? 'daylight ' + clock(hm(rise)) + '–' + clock(hm(set)) : '';
@@ -437,22 +439,33 @@ function getJSON(url, ttl) {
     return all[url];
   }).catch(() => hit || null);   // offline: the last copy, however old
 }
-// Trip days from today on, with the place each one is based in.
+// Trip days from today on, with the place each one is based in and the place it starts from.
 function weatherDays() {
   const t0 = new Date(); t0.setHours(0, 0, 0, 0);
-  return S.days.map((_, i) => ({ i, hub: baseOf(i), date: iso(dateOf(i)), ahead: Math.round((dateOf(i) - t0) / (24 * HOUR)) }))
+  return S.days.map((d, i) => ({ i, hub: baseOf(i), from: fromHub(i), st: d.st || 0, date: iso(dateOf(i)), ahead: Math.round((dateOf(i) - t0) / (24 * HOUR)) }))
     .filter(x => x.ahead >= 0 && HUB[x.hub] && HUB[x.hub].ll);
 }
 async function weather(days) {
-  const hubs = [...new Set(days.map(x => x.hub))], loc = (res, h) => [].concat(res.data)[hubs.indexOf(h)];   // one place answers with an object, several with a list
-  const q = 'latitude=' + hubs.map(h => HUB[h].ll[1]).join(',') + '&longitude=' + hubs.map(h => HUB[h].ll[0]).join(',') + '&temperature_unit=fahrenheit&timezone=auto';
+  const q = hs => 'latitude=' + hs.map(h => HUB[h].ll[1]).join(',') + '&longitude=' + hs.map(h => HUB[h].ll[0]).join(',') + '&temperature_unit=fahrenheit&timezone=auto';
+  const loc = (res, hs, h) => [].concat(res.data)[hs.indexOf(h)];   // one place answers with an object, several with a list
   const fc = days.filter(x => x.ahead < WX_DAYS), ty = days.filter(x => x.ahead >= WX_DAYS), rows = [], notes = [];
   if (fc.length) {
-    const res = await getJSON('https://api.open-meteo.com/v1/forecast?' + q + '&wind_speed_unit=mph&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,wind_speed_10m_max,sunrise,sunset' +
-      '&hourly=precipitation_probability,weather_code&start_date=' + fc[0].date + '&end_date=' + fc[fc.length - 1].date, 3 * HOUR);
+    // Where each day starts counts too: on a drive day, morning fog at home is what you set out into.
+    const fh = [...new Set(fc.flatMap(x => [x.hub, x.from]))].filter(h => HUB[h] && HUB[h].ll), near = h => fc.some(x => x.ahead <= 7 && (x.hub === h || x.from === h));
+    const ah = fh.filter(h => inUS(HUB[h].ll) && near(h)), now = Date.now(), alerts = [];
+    let nws = false;
+    const [res, ...al] = await Promise.all([getJSON('https://api.open-meteo.com/v1/forecast?' + q(fh) + '&wind_speed_unit=mph&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,wind_speed_10m_max,sunrise,sunset' +
+      '&hourly=precipitation_probability,weather_code&start_date=' + fc[0].date + '&end_date=' + fc[fc.length - 1].date, 3 * HOUR),
+      ...ah.map(h => getJSON('https://api.weather.gov/alerts/active?point=' + HUB[h].ll[1].toFixed(4) + ',' + HUB[h].ll[0].toFixed(4), HOUR))]);
+    al.forEach((r, k) => r && (r.data.features || []).forEach(({ properties: p }) => {
+      const b = new Date(p.ends || p.expires);
+      if (b > now) alerts.push({ h: ah[k], id: p.id, ev: p.event, a: new Date(p.onset || p.effective), b });
+    }));
+    // "until 11:00 AM" for fog between 6 AM and noon at a place, else ''.
+    const fogTill = (H, date) => { let e = 0; H.time.forEach((t, k) => { if (t.startsWith(date) && hm(t) >= 6 && hm(t) < 12 && FOG.includes(H.weather_code[k])) e = hm(t) + 1; }); return e; };
     if (res) {
       fc.forEach(x => {
-        const L = loc(res, x.hub), D = L.daily, H = L.hourly, j = D.time.indexOf(x.date);
+        const L = loc(res, fh, x.hub), D = L.daily, H = L.hourly, j = D.time.indexOf(x.date);
         if (j < 0 || D.temperature_2m_max[j] == null) return;
         // The sky in daylight (8 AM–5 PM): the wettest hour if any brings rain, snow or storms, else the usual one. The daily
         // code is the worst hour of all 24, so a clear day with a cloudy night would read "Cloudy".
@@ -461,24 +474,38 @@ async function weather(days) {
         const [, icon, sky] = WMO.find(([c]) => code <= c) || WMO[WMO.length - 1], snow = (code >= 71 && code <= 77) || code === 85 || code === 86;
         const rain = D.precipitation_probability_max[j], wet = H.time.findIndex((t, k) => t.startsWith(x.date) && H.precipitation_probability[k] >= 50);
         const after = wet >= 0 && hm(H.time[wet]) >= 10 ? ' after ' + clock(hm(H.time[wet])) : '';   // a dry morning, then rain
-        rows.push({ from: x.i, to: x.i, hub: x.hub, text: [icon + ' ' + sky + ' ' + deg(D.temperature_2m_max[j]) + ' / ' + deg(D.temperature_2m_min[j]),
+        // NWS alerts in force that day, from when it starts, where you set out or stay (one alert can cover both), soonest
+        // to end first; then model fog the alerts don't already name. The row already names where you stay.
+        const d0 = new Date(x.date + 'T00:00'), go = new Date(d0.getTime() + x.st * HOUR), d1 = new Date(d0.getTime() + 24 * HOUR);
+        const here = alerts.filter(a => (a.h === x.hub || a.h === x.from) && a.a < d1 && a.b > go).sort((a, b) => a.b - b.b);
+        const warn = [...new Set(here.map(a => a.id))].map(id => {
+          const hs = here.filter(a => a.id === id), b = hs[0].b, at = hs.some(a => a.h === x.hub) ? '' : ' in ' + esc(short(hs[0].h));
+          return '<span class="p-bad">⚠️ ' + esc(hs[0].ev) + at + ' until ' + clock(b.getHours() + b.getMinutes() / 60) + (iso(b) === x.date ? '' : ' ' + b.toLocaleDateString('en-US', { weekday: 'short' })) + '</span>';
+        });
+        if (warn.length) nws = true;
+        const fogged = h => here.some(a => a.h === h && /fog/i.test(a.ev)), fog = [];
+        if (x.from !== x.hub && fh.includes(x.from) && !fogged(x.from)) { const e = fogTill(loc(res, fh, x.from).hourly, x.date); if (e > x.st) fog.push('🌫️ fog in ' + esc(short(x.from)) + ' until ' + clock(e)); }
+        if (!fogged(x.hub)) { const e = fogTill(H, x.date); if (e) fog.push('🌫️ fog until ' + clock(e)); }
+        rows.push({ from: x.i, to: x.i, hub: x.hub, text: [icon + ' ' + sky + ' ' + deg(D.temperature_2m_max[j]) + ' / ' + deg(D.temperature_2m_min[j]), ...warn, ...fog,
           rain >= 30 ? (snow ? 'snow ' : 'rain ') + rain + '%' + after : '', D.wind_speed_10m_max[j] >= 15 ? 'wind ' + Math.round(D.wind_speed_10m_max[j]) + ' mph' : '', daylight(D.sunrise[j], D.sunset[j])] });
       });
       notes.push('Forecast as of ' + new Date(res.t).toLocaleString('en-US', { weekday: 'short', hour: 'numeric', minute: '2-digit' }));
+      if (nws) notes.push('Alerts from the ' + ext('https://www.weather.gov/', 'National Weather Service'));
     }
   }
   if (ty.length) {   // too far out for a forecast: the same dates in each of the last 10 years with data (about a week behind)
     const shift = (d, k) => { const y = +d.slice(0, 4) - k, md = d.slice(4); return y + (md === '-02-29' && (y % 4 || (y % 100 === 0 && y % 400)) ? '-02-28' : md); };
     const cutoff = iso(new Date(Date.now() - 7 * 24 * HOUR)), ks = [];
     for (let k = 1; ks.length < 10 && k < 16; k++) if (shift(ty[ty.length - 1].date, k) <= cutoff) ks.push(k);
-    const years = (await Promise.all(ks.map(k => getJSON('https://archive-api.open-meteo.com/v1/archive?' + q + '&daily=temperature_2m_max,temperature_2m_min,precipitation_sum,sunrise,sunset' +
+    const th = [...new Set(ty.map(x => x.hub))];
+    const years = (await Promise.all(ks.map(k => getJSON('https://archive-api.open-meteo.com/v1/archive?' + q(th) + '&daily=temperature_2m_max,temperature_2m_min,precipitation_sum,sunrise,sunset' +
       '&start_date=' + shift(ty[0].date, k) + '&end_date=' + shift(ty[ty.length - 1].date, k), 30 * 24 * HOUR)))).filter(Boolean);
     const groups = [];   // back-to-back days in one place share a row
     ty.forEach(x => { const g = groups[groups.length - 1]; if (g && g.hub === x.hub && g.to === x.i - 1) { g.to = x.i; g.days.push(x); } else groups.push({ hub: x.hub, from: x.i, to: x.i, days: [x] }); });
     groups.forEach(g => {
       let hi = 0, lo = 0, wet = 0, n = 0, sun = null;
       years.forEach(res => {
-        const D = loc(res, g.hub).daily;
+        const D = loc(res, th, g.hub).daily;
         g.days.forEach(x => {
           const j = D.time.findIndex(t => t.slice(4) === x.date.slice(4));
           if (j < 0 || D.temperature_2m_max[j] == null) return;
