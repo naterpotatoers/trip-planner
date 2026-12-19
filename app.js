@@ -7,7 +7,8 @@ const TRIP = window.TRIP;
 if (!TRIP) { document.querySelector('main').innerHTML = '<p>No trip data loaded. Check data/trips.js.</p>'; return; }
 // Versions: alternative plans in one trip file, opened with ?v=<id> (the first is the default). A version's fields
 // replace the trip's; budget merges one level deep, and HUB per place (so a version can change just where you stay);
-// skip drops hubs it never visits, with their stops and restaurants. A version with its own budget.rate keeps its own
+// skip drops hubs it never visits, with their stops and restaurants; a stop with only:[version ids] is dropped from
+// the other versions. A version with its own budget.rate keeps its own
 // lodging prices, so the version cards can compare plans that sleep in the same places for different prices.
 const VERS = TRIP.VERSIONS || [];
 const VER = VERS.find(v => v.id === new URLSearchParams(location.search).get('v')) || VERS[0];
@@ -23,11 +24,18 @@ if (VER) {
     for (const k in TRIP.CAT) if (skip.includes(TRIP.CAT[k].a)) delete TRIP.CAT[k];
     TRIP.FOOD = (TRIP.FOOD || []).filter(f => !skip.includes(f.a));
   }
+  for (const k in TRIP.CAT) if (TRIP.CAT[k].only && !TRIP.CAT[k].only.includes(id)) delete TRIP.CAT[k];   // stops that belong to other versions
 }
 const verUrl = v => { const q = new URLSearchParams(location.search); q.set('v', v); return '?' + q; };
 const { HUB, LEG, CAT, DEF } = TRIP;
 const FOOD = TRIP.FOOD || [], BOOK = TRIP.BOOK || [], TB = TRIP.budget, CUR = TRIP.currency.sym;
 const AIR = new Set(TRIP.airports || []);
+const hubOk = a => !a || !!HUB[a];   // a tip or must-know tied to a place shows only in versions that go there
+// A stop that is also a restaurant (food:'id') takes its pin, hours and description from the restaurant, so they're written once.
+for (const c of Object.values(CAT)) {
+  const f = c.food && FOOD.find(x => x.id === c.food);
+  if (f) { c.ll ??= f.ll; c.open ??= f.open; c.closed ??= f.closed; c.src ??= f.src; c.d ??= [f.kind + (f.area ? ' · ' + f.area : ''), f.why].filter(Boolean).join('. '); }
+}
 // Road trips (drive:true): "nearby" means a short drive, not a walk, and home is a hub in airports. The wording
 // below defaults to a fly-in, train-and-hotel trip; road trips get their own, and any trip can override words.
 const DRIVE = !!TRIP.drive, NEAR = DRIVE ? 45 : 30;   // how far "nearby" reaches, in minutes
@@ -80,7 +88,10 @@ const steps = (a, b) => { const o = []; for (let h = a; h <= b; h += .5) o.push(
 const hourOpts = v => options(steps(.5, 10).map(h => [h, dur(h)]), v);
 const chip = ([cls, text]) => '<span class="chip ' + cls + '">' + esc(text) + '</span>';
 const seatsText = f => f.seats == null ? '' : f.seats >= 5 ? 'Seats 5+' : f.seats >= 4 ? 'Seats 4' : 'Counter seats: split into pairs';
-const openMeta = c => [c.open ? 'open ' + clock(c.open[0]) + '–' + clock(c.open[1]) : '', c.after ? 'best after ' + clock(c.after) : '', c.fee ? '~' + money(c.fee) : '', c.closed ? 'closed ' + c.closed.map(x => WEEK[x]).join('/') : ''].filter(Boolean).join(' · ');
+const closedText = cl => cl && cl.length ? 'closed ' + cl.map(x => WEEK[x]).join('/') : '';
+const openMeta = c => [c.open ? 'open ' + clock(c.open[0]) + '–' + clock(c.open[1]) : '', c.after ? 'best after ' + clock(c.after) : '', c.fee ? '~' + money(c.fee) : '', closedText(c.closed)].filter(Boolean).join(' · ');
+// A restaurant's practical facts, for its map popup and its row in Food.
+const foodFacts = f => [esc(f.area), seatsText(f), esc(f.book), esc(f.hours), closedText(f.closed)].filter(Boolean).join(' · ');
 const ideaMeta = c => [dur(c.h), openMeta(c)].filter(Boolean).join(' · ');
 // A row that opens on tap: a title, one line of facts, and the rest underneath. Without a body it doesn't open.
 // The id keeps it open when the page re-renders.
@@ -135,6 +146,7 @@ function leg(a, b) {
 const ROUND = TRIP.currency.round || 100;   // estimated fares round to this (100 suits yen and won, 1 suits dollars)
 const fare = (a, b) => leg(a, b).fare ?? Math.round(km(ALL.HUB[a].ll, ALL.HUB[b].ll) * 1.3 * (TRIP.currency.perKm || 25) / ROUND) * ROUND;
 const fromHub = i => i ? S.days[i - 1].sleep : TRIP.start;
+const baseOf = i => AIR.has(S.days[i].sleep) ? fromHub(i) : S.days[i].sleep;   // where the day is based (not the airport or home)
 
 // Times, travel legs and warnings for one day. Pass a modified copy as d to test a change.
 function dayInfo(i, d = S.days[i]) {
@@ -355,7 +367,7 @@ const stopPop = (s, c, j, at) => '<b>' + (j + 1) + '. ' + esc(s.n) + '</b>' + ba
   (c.d ? '<p>' + esc(c.d) + '</p>' : '') + '<p class="meta">' + ext(stopMap(s.n, s.a, c.ll), 'map') + ' · ' + ext(photosUrl(s.n + ' ' + hubName(s.a)), 'photos') + '</p>';
 const foodPop = f => '<b>' + esc(f.n) + '</b>' + (f.jp ? ' <span class="meta">' + esc(f.jp) + '</span>' : '') +
   '<p>' + esc(f.kind) + (f.cost ? ' · ' + esc(f.cost) : '') + '</p>' + (f.why ? '<p class="meta">' + esc(f.why) + '</p>' : '') +
-  '<p class="meta">' + [esc(f.area), seatsText(f), esc(f.book), esc(f.hours), f.closed && f.closed.length ? 'closed ' + f.closed.map(x => WEEK[x]).join('/') : ''].filter(Boolean).join(' · ') + '</p>' +
+  '<p class="meta">' + foodFacts(f) + '</p>' +
   '<p class="meta">' + (f.dist != null ? awayText(f.dist) + ' from your stops · ' : '') + ext(mapsUrl((f.jp || f.n) + ' ' + hubName(f.a)), 'Google Maps') + (S.tried[f.id] ? ' · ✓ Been' : '') + '</p>';
 const ideaPop = (i, x) => {
   const c = CAT[x.k];
@@ -400,7 +412,103 @@ function drawDayMap(i, I, picks) {
   const btn = (g, f, name, n, sw) => '<button type="button" data-g="' + g + '" aria-pressed="' + ui[f] + '"' + (n ? '' : ' disabled') + '>' + sw + name + ' ' + n + '</button>';
   m.legend.getContainer().innerHTML = '<span><i class="pin num"></i>Stops</span>' +
     btn('food', 'mapFood', 'Food', picks.food.length, '<i class="pin food"></i>') + btn('ideas', 'mapIdeas', 'Ideas', picks.ideas.length, '<i class="pin idea"><i></i></i>');
-  fit(m, pts.length ? pts : [HUB[AIR.has(d.sleep) ? fromHub(i) : d.sleep].ll], pts.length ? 15 : 13);
+  fit(m, pts.length ? pts : [HUB[baseOf(i)].ll], pts.length ? 15 : 13);
+}
+
+/* ================= weather ================= */
+// From Open-Meteo (free, no key, open to any site, so it works from file:// and the deployed site alike): the forecast
+// for days in the next 16, else the same dates averaged over the last 10 years. One request covers every place. Answers
+// are kept in localStorage (forecasts 3 hours, history 30 days) and reused when offline.
+const WX = 'trip-planner:wx:' + TRIP.id, HOUR = 36e5, WX_DAYS = 16, wxMem = {};
+let wxTok = 0;
+const WMO = [[0, '☀️', 'Sunny'], [1, '🌤️', 'Mostly sunny'], [2, '⛅', 'Partly cloudy'], [3, '☁️', 'Cloudy'], [48, '🌫️', 'Fog'], [57, '🌦️', 'Drizzle'],
+  [67, '🌧️', 'Rain'], [77, '🌨️', 'Snow'], [82, '🌦️', 'Showers'], [86, '🌨️', 'Snow showers'], [99, '⛈️', 'Thunderstorms']];
+const deg = v => Math.round(v) + '°';
+const hm = t => +t.slice(11, 13) + t.slice(14, 16) / 60;   // '2026-12-19T16:52' (local) → 16.87
+const daylight = (rise, set) => rise && set ? 'daylight ' + clock(hm(rise)) + '–' + clock(hm(set)) : '';
+function getJSON(url, ttl) {
+  const hit = (loadJSON(WX) || {})[url];
+  if (hit && Date.now() - hit.t < ttl) return Promise.resolve(hit);
+  return wxMem[url] ||= fetch(url).then(r => r.ok ? r.json() : Promise.reject(r.status)).then(data => {
+    const all = loadJSON(WX) || {}, now = Date.now();
+    for (const k in all) if (now - all[k].t > 30 * 24 * HOUR) delete all[k];
+    all[url] = { t: now, data };
+    try { localStorage.setItem(WX, JSON.stringify(all)); } catch (e) {}
+    return all[url];
+  }).catch(() => hit || null);   // offline: the last copy, however old
+}
+// Trip days from today on, with the place each one is based in.
+function weatherDays() {
+  const t0 = new Date(); t0.setHours(0, 0, 0, 0);
+  return S.days.map((_, i) => ({ i, hub: baseOf(i), date: iso(dateOf(i)), ahead: Math.round((dateOf(i) - t0) / (24 * HOUR)) }))
+    .filter(x => x.ahead >= 0 && HUB[x.hub] && HUB[x.hub].ll);
+}
+async function weather(days) {
+  const hubs = [...new Set(days.map(x => x.hub))], loc = (res, h) => [].concat(res.data)[hubs.indexOf(h)];   // one place answers with an object, several with a list
+  const q = 'latitude=' + hubs.map(h => HUB[h].ll[1]).join(',') + '&longitude=' + hubs.map(h => HUB[h].ll[0]).join(',') + '&temperature_unit=fahrenheit&timezone=auto';
+  const fc = days.filter(x => x.ahead < WX_DAYS), ty = days.filter(x => x.ahead >= WX_DAYS), rows = [], notes = [];
+  if (fc.length) {
+    const res = await getJSON('https://api.open-meteo.com/v1/forecast?' + q + '&wind_speed_unit=mph&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,wind_speed_10m_max,sunrise,sunset' +
+      '&hourly=precipitation_probability,weather_code&start_date=' + fc[0].date + '&end_date=' + fc[fc.length - 1].date, 3 * HOUR);
+    if (res) {
+      fc.forEach(x => {
+        const L = loc(res, x.hub), D = L.daily, H = L.hourly, j = D.time.indexOf(x.date);
+        if (j < 0 || D.temperature_2m_max[j] == null) return;
+        // The sky in daylight (8 AM–5 PM): the wettest hour if any brings rain, snow or storms, else the usual one. The daily
+        // code is the worst hour of all 24, so a clear day with a cloudy night would read "Cloudy".
+        const day = H.time.flatMap((t, k) => t.startsWith(x.date) && hm(t) >= 8 && hm(t) <= 17 ? [H.weather_code[k]] : []);
+        const often = c => day.filter(v => v === c).length, code = !day.length ? D.weather_code[j] : Math.max(...day) >= 51 ? Math.max(...day) : day.reduce((a, c) => often(c) > often(a) || (often(c) === often(a) && c > a) ? c : a);
+        const [, icon, sky] = WMO.find(([c]) => code <= c) || WMO[WMO.length - 1], snow = (code >= 71 && code <= 77) || code === 85 || code === 86;
+        const rain = D.precipitation_probability_max[j], wet = H.time.findIndex((t, k) => t.startsWith(x.date) && H.precipitation_probability[k] >= 50);
+        const after = wet >= 0 && hm(H.time[wet]) >= 10 ? ' after ' + clock(hm(H.time[wet])) : '';   // a dry morning, then rain
+        rows.push({ from: x.i, to: x.i, hub: x.hub, text: [icon + ' ' + sky + ' ' + deg(D.temperature_2m_max[j]) + ' / ' + deg(D.temperature_2m_min[j]),
+          rain >= 30 ? (snow ? 'snow ' : 'rain ') + rain + '%' + after : '', D.wind_speed_10m_max[j] >= 15 ? 'wind ' + Math.round(D.wind_speed_10m_max[j]) + ' mph' : '', daylight(D.sunrise[j], D.sunset[j])] });
+      });
+      notes.push('Forecast as of ' + new Date(res.t).toLocaleString('en-US', { weekday: 'short', hour: 'numeric', minute: '2-digit' }));
+    }
+  }
+  if (ty.length) {   // too far out for a forecast: the same dates in each of the last 10 years with data (about a week behind)
+    const shift = (d, k) => { const y = +d.slice(0, 4) - k, md = d.slice(4); return y + (md === '-02-29' && (y % 4 || (y % 100 === 0 && y % 400)) ? '-02-28' : md); };
+    const cutoff = iso(new Date(Date.now() - 7 * 24 * HOUR)), ks = [];
+    for (let k = 1; ks.length < 10 && k < 16; k++) if (shift(ty[ty.length - 1].date, k) <= cutoff) ks.push(k);
+    const years = (await Promise.all(ks.map(k => getJSON('https://archive-api.open-meteo.com/v1/archive?' + q + '&daily=temperature_2m_max,temperature_2m_min,precipitation_sum,sunrise,sunset' +
+      '&start_date=' + shift(ty[0].date, k) + '&end_date=' + shift(ty[ty.length - 1].date, k), 30 * 24 * HOUR)))).filter(Boolean);
+    const groups = [];   // back-to-back days in one place share a row
+    ty.forEach(x => { const g = groups[groups.length - 1]; if (g && g.hub === x.hub && g.to === x.i - 1) { g.to = x.i; g.days.push(x); } else groups.push({ hub: x.hub, from: x.i, to: x.i, days: [x] }); });
+    groups.forEach(g => {
+      let hi = 0, lo = 0, wet = 0, n = 0, sun = null;
+      years.forEach(res => {
+        const D = loc(res, g.hub).daily;
+        g.days.forEach(x => {
+          const j = D.time.findIndex(t => t.slice(4) === x.date.slice(4));
+          if (j < 0 || D.temperature_2m_max[j] == null) return;
+          hi += D.temperature_2m_max[j]; lo += D.temperature_2m_min[j]; wet += D.precipitation_sum[j] >= 1; n++; sun = sun || [D.sunrise[j], D.sunset[j]];
+        });
+      });
+      if (n) rows.push({ from: g.from, to: g.to, hub: g.hub, text: ['typical ' + deg(hi / n) + ' / ' + deg(lo / n), 'rain ' + plural(Math.round(10 * wet / n), 'day') + ' in 10', sun ? daylight(...sun) : ''] });
+    });
+    if (years.length) notes.push('“Typical” averages these dates over the last ' + years.length + ' years');
+  }
+  return { rows, notes };
+}
+// Overview's "Know before you go": the weather, one line per day, then the trip's must-knows (TRIP.know).
+const labeled = ([h, t]) => '<b>' + esc(h) + '</b> ' + esc(t);
+function knowBlock() {
+  const know = (TRIP.know || []).filter(([, , a]) => hubOk(a)), wx = weatherDays().length > 0;
+  if (!know.length && !wx) return '';
+  return '<section class="know"><h2>Know before you go</h2><div class="kcols' + (wx && know.length ? ' two' : '') + '">' +
+    (wx ? '<div><ul class="panel klist" id="ov-wx"><li class="meta">Checking the weather…</li></ul><p class="meta" id="ov-wxnote"></p></div>' : '') +
+    (know.length ? '<ul class="panel klist">' + know.map(k => '<li>' + labeled(k) + '</li>').join('') + '</ul>' : '') + '</div></section>';
+}
+function paintWeather() {
+  const days = weatherDays(), tok = ++wxTok;
+  if (days.length) weather(days).then(({ rows, notes }) => {
+    const el = $('ov-wx');
+    if (!el || tok !== wxTok) return;   // the page moved on, or a newer plan is being fetched
+    el.innerHTML = rows.length ? rows.map(r => '<li><b>' + (r.from === r.to ? dayName(dateOf(r.from)) : span(r.from, r.to)) + '</b> ' + esc(short(r.hub)) + ' · ' + r.text.filter(Boolean).join(' · ') + '</li>').join('')
+      : '<li class="meta">No weather yet: it loads when you’re online.</li>';
+    $('ov-wxnote').innerHTML = rows.length ? notes.join('. ') + '. Weather data by ' + ext('https://open-meteo.com/', 'Open-Meteo') + '.' : '';
+  });
 }
 
 /* ================= views ================= */
@@ -423,7 +531,8 @@ function renderOverview() {
     tile('Trip', plural(N, 'day'), plural(nights, 'night') + ' in ' + plural(new Set(st.map(s => s.hub)).size, 'place') + ' · ' + span(0, N - 1)) +
     (A ? tile('Time off', plural(A.pto, 'PTO day'), 'Back at work ' + dayName(A.back)) : '') +
     tile('Cost per person', '~' + usd(C.total), TB.flights.length ? 'All in, with flights' : 'All in', '#prep') +
-    tile('Still to book', toBook ? String(toBook) : 'Done', toBook ? (hotelsLeft ? plural(hotelsLeft, W.stay) + (toBook > hotelsLeft ? ', ' + plural(toBook - hotelsLeft, 'other booking') : '') : 'Tickets, seats and forms') : 'Everything is booked', '#prep') + '</div>';
+    tile('Still to book', toBook ? String(toBook) : 'Done', toBook ? (hotelsLeft ? plural(hotelsLeft, W.stay) + (toBook > hotelsLeft ? ', ' + plural(toBook - hotelsLeft, 'other booking') : '') : 'Tickets, seats and forms') : 'Everything is booked', '#prep') + '</div>' + knowBlock();
+  paintWeather();
 
   // Where you sleep: one row per stay (numbered like the map), then the flight home.
   const rooms = TRIP.rooms ? ' · ' + esc(TRIP.rooms) + ' a night' : '';
@@ -485,7 +594,7 @@ function nearbyFood(i) {
   const d = S.days[i], hubs = dayHubs(i), pts = d.stops.map(s => CAT[s.k] && CAT[s.k].ll).filter(Boolean);
   const open = FOOD.filter(f => f.ll && !closedOn(f, i));
   const near = open.filter(f => hubs.has(f.a) && pts.length).map(f => ({ ...f, walk: Math.min(...pts.map(p => awayMin(p, f.ll))) })).filter(f => f.walk <= NEAR).sort((a, b) => a.walk - b.walk);
-  const home = AIR.has(d.sleep) ? fromHub(i) : d.sleep;
+  const home = baseOf(i);
   return near.length ? near.slice(0, 4) : open.filter(f => f.a === home).slice(0, 4);
 }
 // For the day map: every idea not on the plan and every restaurant within NEAR minutes (a walk, or a drive on road trips) of the day's stops, skipping
@@ -534,7 +643,7 @@ function renderDay(i) {
 
   const hubOpts = v => options(Object.keys(HUB).map(k => [k, AIR.has(k) ? W.homeOpt : hubName(k)]), v);
   const ideaOpts = '<option value="">Add from ideas…</option>' + hubOrder().map(a => { const ks = ideaKeys().filter(k => CAT[k].a === a); return ks.length ? '<optgroup label="' + esc(hubName(a)) + '">' + options(ks.map(k => [k, CAT[k].n])) + '</optgroup>' : ''; }).join('');
-  const home = AIR.has(d.sleep) ? fromHub(i) : d.sleep;
+  const home = baseOf(i);
   const editTop = !ui.edit ? '' : '<div class="editbar"><label>' + (i ? 'Start' : W.land) + ' <select data-act="st" data-d="' + i + '">' + options(steps(5, 20).map(h => [h, clock(h)]), d.st ?? 8.5) + '</select></label>' +
       '<label>Sleep in <select data-act="sleep" data-d="' + i + '">' + hubOpts(d.sleep) + '</select></label></div>';
   const editAdd = !ui.edit ? '' : '<div class="addrow"><select data-act="add" data-d="' + i + '" aria-label="Add a stop to this day">' + ideaOpts + '</select>' +
@@ -600,13 +709,13 @@ function renderFood() {
     const near = nearestStop(f), sym = (f.cost || CUR)[0], done = !!S.tried[f.id];
     const facts = [esc(f.kind), sym.repeat(f.price || 1), near ? 'near Day ' + (near.i + 1) : ''].filter(Boolean).join(' · ');
     const body = (f.why ? '<p>' + esc(f.why) + '</p>' : '') +
-      '<p class="meta">' + [esc(f.cost), esc(f.area), seatsText(f), esc(f.book), esc(f.hours), f.closed && f.closed.length ? 'closed ' + f.closed.map(x => WEEK[x]).join('/') : ''].filter(Boolean).join(' · ') + '</p>' +
+      '<p class="meta">' + [esc(f.cost), foodFacts(f)].filter(Boolean).join(' · ') + '</p>' +
       (near ? '<p class="meta">Near <a href="#day/' + near.i + '">Day ' + (near.i + 1) + '</a>: ' + esc(label(near.s.n)) + ', ' + awayText(near.walk) + '</p>' : '') +
       '<p class="meta">' + ext(mapsUrl((f.jp || f.n) + ' ' + hubName(f.a)), 'Google Maps') + (f.src ? ' · ' + ext(f.src, esc(f.rating || 'Reviews')) : '') + '</p>';
     return '<li' + (done ? ' class="done"' : '') + '>' + fold('food-' + f.id, esc(f.n) + (f.jp ? '<small>' + esc(f.jp) + '</small>' : ''), facts, body) +
       '<label class="tick"><input type="checkbox" data-tried="' + esc(f.id) + '"' + (done ? ' checked' : '') + '> Been</label></li>';
   };
-  const tips = TRIP.foodTips ? TRIP.foodTips.map(t => [].concat(t)).filter(([, a]) => !a || HUB[a]).map(([t]) => t) : [];
+  const tips = TRIP.foodTips ? TRIP.foodTips.map(t => [].concat(t)).filter(([, a]) => hubOk(a)).map(([t]) => t) : [];
   $('v-food').innerHTML = (tips.length ? '<details class="tipsbox" data-id="foodtips"><summary>' + esc(W.foodTips) + ' <span class="meta">· ' + plural(tips.length, 'tip') + '</span></summary><ul>' +
       tips.map(t => '<li>' + esc(t) + '</li>').join('') + '<li>Hours and closed days change; check Google Maps the day before.</li></ul></details>' : '') +
     filterRow('foodCity', hubs, 'foodType', types, been + ' of ' + FOOD.length + ' tried') +
@@ -625,13 +734,13 @@ function renderPrep() {
     return '<li' + (b.left ? '' : ' class="done"') + '><input type="checkbox" class="ck" data-book="' + esc(b.id) + '"' + (b.left ? '' : ' checked') + ' aria-label="Done: ' + esc(b.when) + '">' +
       fold('book-' + b.id, title, '', rest ? '<p>' + esc(rest) + '</p>' : '') + '</li>';
   };
-  const tips = TRIP.tips ? TRIP.tips.filter(([, , a]) => !a || HUB[a]) : [];
+  const tips = TRIP.tips ? TRIP.tips.filter(([, , a]) => hubOk(a)) : [];
   $('v-prep').innerHTML =
     (items.length ? '<h2>Book by</h2><ul class="list book">' + items.map(row).join('') + '</ul>' : '') +
     '<h2>Budget per person</h2><div class="panel budget"><p class="tot" id="btot"></p><div id="brows"></div><p class="note" id="bnote"></p>' +
     '<details class="assume" data-id="assume"><summary>Change the assumptions</summary><p class="meta">' + esc(W.assume) + '</p><div class="in" id="bin"></div></details></div>' +
     (tips.length ? '<details class="tipsbox" data-id="tips"><summary>' + esc(TRIP.tipsTitle || 'Logistics') + ' <span class="meta">· ' + plural(tips.length, 'tip') + '</span></summary><div class="tips">' +
-      tips.map(([h, t]) => '<p><b>' + esc(h) + '</b> ' + esc(t) + '</p>').join('') + '</div></details>' : '') +
+      tips.map(t => '<p>' + labeled(t) + '</p>').join('') + '</div></details>' : '') +
     '<div class="foot"><p class="meta">Edits are saved in this browser only. Reset keeps your budget and checkboxes.</p><p class="textbtns"><button type="button" data-act="copy">Copy plan as text</button><button type="button" data-act="reset">Reset to the default plan</button></p></div>' +
     '<textarea id="out" hidden rows="10" aria-label="Plan text"></textarea>';
   renderBudgetInputs();

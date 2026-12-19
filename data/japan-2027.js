@@ -1,5 +1,8 @@
 // Japan + Korea, April 2027, in three versions (VERSIONS at the bottom). One trip = one file like this (see README).
 // The top-level fields are the Full version; the others override title, intro, budget flights and DEF.
+// Each version skips the airport it doesn't fly home from (icn or nrt).
+// The few northbound Hida trains limit both ways out of Takayama to the north; written once, used by two legs.
+const HIDA_NORTH = 'Only a few trains run Takayama → Toyama each day (recently about 11:03 AM, 1:17 PM, 3:17 PM, 5:18 PM); match your plan to one.';
 window.TRIP = {
 id: 'japan-2027',
 title: 'Japan + Korea',
@@ -9,17 +12,16 @@ start: 'tokyo',                   // hub where Day 1 begins (where you land)
 leaveHome: [2027,4,8],            // the day you fly out, for PTO counts (flights home land the same day)
 party: 4,                         // people sharing rooms (the 5th in Tokyo lives there)
 rooms: '2 twin rooms',            // the room setup every night (a hub's rooms overrides it)
-airports: ['kix','icn'],          // hubs that mean "flying home" (no hotel night)
+airports: ['icn','nrt'],          // hubs that mean "flying home" (no hotel night)
 currency: {sym:'¥', perUsd:157, perKm:25},  // perKm: rough fare per km when a leg has no fare
 tipsTitle: 'Small-town logistics',
 tips: [
  ['Takayama',"is a normal train station on the JR Hida line. The Nohi Bus Center sits right next to the station, and the old town is a short walk away, so you won't need local buses."],
- ['Takayama → Kanazawa by train only:','take the Hida to Toyama, then a 20–25 min Shinkansen hop. Only a handful of Hida trains go north each day (in recent timetables around 11:03, 13:17, 15:17 and 17:18), so reserve one.'],
  ['Shirakawa-go is bus-only.',"It's optional. If you add it, it's one long-distance coach with a reserved seat and luggage under the bus, not a confusing local bus. Book on Japan Bus Online."],
  ['Kanazawa → Kyoto','needs one transfer at Tsuruga. The station is small and the Shinkansen-to-Thunderbird change is signed in English.'],
  ['Korea:','buy a WOWPASS or T-money card on arrival; it works on subways and buses in both Busan and Seoul. Use Naver Map or KakaoMap; Google Maps walking directions are weak in Korea.','seoul'],
  ['Busan:','Jagalchi Market’s main building closes the 1st and 3rd Tuesday of the month, and Tue Apr 20 is one, so have raw fish at Millak in Gwangalli instead. With four of you, taxis beat the metro across town, and Haedong Yonggungsa is on the Donghae Line (OSIRIA Station), not the metro.','busan'],
- ['Four of you:','book two twin rooms, or an apartment with two bedrooms. Send big bags ahead from Tokyo to Kyoto by luggage forwarding (ta-q-bin) for the Takayama/Kanazawa nights.']
+ ['Four of you:','book two twin rooms, or an apartment with two bedrooms.']
 ],
 // Shown at the top of the Food tab.
 foodTips: [
@@ -56,13 +58,13 @@ HUB: {
  busan: {n:'Busan', ll:[129.06,35.155], stay:'Seomyeon, where metro lines 1 and 2 meet; Haeundae is nicer but far from Busan Station', why:'Korea’s port city: a temple on the sea rocks, beaches under a lit-up bridge, fish markets and refugee-era hillside villages.', buy:'Samjin eomuk fish-cake croquettes (a Busan original), mother-of-pearl (najeon) crafts, and anime goods at Lotte’s new Fandom Space in Seomyeon.', eats:'Dwaeji gukbap pork soup, milmyeon cold noodles, raw fish (hoe), grilled shellfish (jogae-gui), nakgopsae stew, eomuk fish cakes, ssiat hotteok'},
  seoul: {n:'Seoul', ll:[126.98,37.56], stay:'Euljiro or Myeongdong, central and by the airport buses', why:'Korea’s capital: palaces beside skyscrapers, esports, and food until 2 AM.', buy:'Korean skincare from Olive Young, K-pop and esports merch, and photos in a rented hanbok.', eats:'Samgyeopsal BBQ, bindaetteok, kalguksu, dakhanmari, tteokbokki, chimaek, hotteok'},
  icn: {n:'Incheon Airport', ll:[126.45,37.46]},
- kix: {n:'Kansai Airport', ll:[135.24,34.43]}
+ nrt: {n:'Narita Airport', ll:[140.386,35.772]}
 },
 // Travel between hubs, 'a|b' (works both ways). t hours door to door, m mode, fare one way in local currency, how steps. Optional warn, est (rough estimate).
 LEG: {
  'tokyo|nagoya': {t:1.9, m:'Shinkansen', fare:11000, how:['Nozomi from Tokyo or Shinagawa Station, every ~10 min, 1h40.','Reserve on the smartEX app (opens 1 month out). Seat E (right side) faces Mt. Fuji going west.']},
  'tokyo|kyoto': {t:2.5, m:'Shinkansen', fare:14400, how:['Nozomi from Tokyo Station, ~2h15, every ~10 min.','Reserve on smartEX; no transfers.']},
- 'tokyo|osaka': {t:2.75, m:'Shinkansen', fare:14900, how:['Nozomi Tokyo → Shin-Osaka, ~2h30.','Then the subway or JR to your hotel.']},
+ 'tokyo|osaka': {t:2.75, m:'Shinkansen', fare:14900, how:['Nozomi between Tokyo and Shin-Osaka, ~2h30.','The Midosuji subway links Shin-Osaka with Namba in ~15 min.']},
  'tokyo|fuji': {t:2, m:'Train', fare:4100, how:['Fuji Excursion limited express, direct from Shinjuku to Kawaguchiko, ~2h. Reserve seats.','Backup: highway bus from Busta Shinjuku (also reserved, same terminal you start from).','Check the Fuji forecast the night before and swap days if it is cloudy.']},
  'tokyo|nikko': {t:2, m:'Train', fare:3000, how:['Tobu limited express (Spacia) from Asakusa, ~2h, reserved seats.','Shrines are walkable or a short local bus from Tobu-Nikko Station.']},
  'tokyo|kamakura': {t:1, m:'Train', fare:950, how:['JR Yokosuka Line from Tokyo Station, ~1h. Just tap your Suica.']},
@@ -71,8 +73,8 @@ LEG: {
  'nagoya|takayama': {t:2.6, m:'Train', fare:5900, how:['Limited Express Hida from Nagoya Station, ~2h15–2h35, about one per hour.','Reserve seats: in peak periods all seats are reserved. Sit on the right side for river views.','Arrives at Takayama Station; the old town is a 10-min walk.']},
  'takayama|shirakawa': {t:1, m:'Bus', fare:2600, how:['Nohi express coach from the Takayama Nohi Bus Center, right next to JR Takayama Station (stop No. 4).','Some departures need a reservation: book on Japan Bus Online or at the counter.','About 50 min–1 hr. Big bags go under the bus.']},
  'shirakawa|kanazawa': {t:1.25, m:'Bus', fare:2600, how:['Same express coach line continues to Kanazawa Station, ~1h15.','Reserve this leg too. It drops you at Kanazawa Station West Exit.']},
- 'takayama|kanazawa': {t:2.75, m:'Train + Shinkansen', fare:8000, warn:'Only a few trains run Takayama → Toyama each day (recently about 11:03 AM, 1:17 PM, 3:17 PM, 5:18 PM); match your plan to one.', how:['Limited Express Hida, Takayama → Toyama, ~1h30. Only a handful run each day (around 11:03, 13:17, 15:17, 17:18), so reserve one.','Change at Toyama to the Hokuriku Shinkansen (Tsurugi/Hakutaka), ~20–25 min to Kanazawa.','Bus alternative: direct Nohi coach, ~2h15, 4 a day.']},
- 'takayama|toyama': {t:1.6, m:'Train', fare:3500, warn:'Only a few trains run Takayama → Toyama each day (recently about 11:03 AM, 1:17 PM, 3:17 PM, 5:18 PM); match your plan to one.', how:['Limited Express Hida, ~1h30. Only a few run each day; reserve.']},
+ 'takayama|kanazawa': {t:2.75, m:'Train + Shinkansen', fare:8000, warn:HIDA_NORTH, how:['Limited Express Hida, Takayama → Toyama, ~1h30. Reserve a seat on the one you pick.','Change at Toyama to the Hokuriku Shinkansen (Tsurugi/Hakutaka), ~20–25 min to Kanazawa.','Bus alternative: direct Nohi coach, ~2h15, 4 a day.']},
+ 'takayama|toyama': {t:1.6, m:'Train', fare:3500, warn:HIDA_NORTH, how:['Limited Express Hida, ~1h30. Reserve a seat.']},
  'toyama|kanazawa': {t:0.5, m:'Shinkansen', fare:3000, how:['Hokuriku Shinkansen, ~20–25 min, frequent.']},
  'kanazawa|kyoto': {t:2.3, m:'Shinkansen + train', fare:7700, how:['Hokuriku Shinkansen Kanazawa → Tsuruga (~45 min).','Change at Tsuruga to Limited Express Thunderbird → Kyoto (~1 hr). Small station; follow the transfer signs.','About 2 hours total. Book both legs as one ticket.']},
  'kanazawa|osaka': {t:2.75, m:'Shinkansen + train', fare:9000, how:['Shinkansen to Tsuruga, then Thunderbird to Osaka (~1h20).']},
@@ -88,7 +90,6 @@ LEG: {
  'nagoya|osaka': {t:1, m:'Shinkansen', fare:6700, how:['Nozomi Nagoya → Shin-Osaka, ~50 min.']},
  'kyoto|takayama': {t:4, m:'Shinkansen + train', fare:11000, how:['Shinkansen to Nagoya (35 min), then Hida to Takayama (~2h20).']},
  'osaka|takayama': {t:4.5, m:'Train', fare:9000, how:['One direct Hida runs Osaka → Takayama daily (~4h15). Otherwise via Nagoya.']},
- 'osaka|kix': {t:1.1, m:'Train', fare:1450, how:['Nankai Rapi:t from Namba (~40 min) or JR Haruka from Shin-Osaka/Tennoji.','Aim to reach the airport 3 hrs before an international flight.']},
  'nagoya|toyotacity': {t:1, m:'Train', fare:820, how:['Meitetsu Toyota Line to Toyotashi Station, ~50 min from central Nagoya.','Free shuttle bus or a short taxi to Toyota Kaikan.']},
  'nagoya|nagakute': {t:1, m:'Train', fare:600, how:['Higashiyama subway Line to Fujigaoka, then the Linimo to Geidai-dori, ~50 min.','The Linimo is Japan’s first commercial maglev line, a bonus ride for engineers.']},
  'toyotacity|nagakute': {t:1.2, m:'Train', how:['Via Nagoya, or a ~35 min taxi if you split it four ways.']},
@@ -96,21 +97,23 @@ LEG: {
  'osaka|seoul': {t:5.5, m:'Flight', fare:1450, how:['Train to Kansai Airport (KIX): Nankai Rapi:t from Namba, ~40 min. Be there 2 hrs before an international flight.','Fly KIX → Seoul Incheon (ICN), ~2 hrs. Budget airlines charge extra for checked bags.','Submit Korea’s e-Arrival Card online within 72 hours before landing (e-arrivalcard.go.kr).','AREX airport express to Seoul Station, ~45–60 min. Get a WOWPASS or T-money card at the airport for subways.']},
  'osaka|busan': {t:5.25, m:'Flight', fare:1450, how:['Nankai Rapi:t from Namba to Kansai Airport (KIX), ~40 min. Be there 2 hrs before an international flight.','Fly KIX → Busan Gimhae (PUS), ~1h30. Air Busan, Jin Air, Jeju Air, Eastar Jet and Trinity Airways (formerly T’way) run about 12 a day; budget airlines charge extra for checked bags.','Submit Korea’s e-Arrival Card online within 72 hours before landing (e-arrivalcard.go.kr).','Into town: a taxi for four with bags is ~₩20–30k to Nampo or Seomyeon (30–45 min). By rail, take the Busan–Gimhae Light Rail to Sasang, then Metro Line 2 (~40 min to Seomyeon). Get a WOWPASS or T-money card at the airport.']},
  'busan|seoul': {t:3, m:'KTX', fare:6090, how:['KTX from Busan Station to Seoul Station, 2h20–2h55, from about 5 AM to 10 PM.','Book on Korail’s English site or app (letskorail.com). Seats open 2 months ahead; the standard fare has been ₩54,400 since Sept 2026.','KTX-Sancheon trains (the old SRT) run to Suseo in Gangnam and are booked the same way; take one only if you sleep in Gangnam.','Busan Station is ~15 min from Seomyeon on Metro Line 1.']},
+ 'tokyo|nrt': {t:1, m:'Train', fare:3070, how:['Narita Express from Tokyo Station (~60 min) or Shinjuku (~80 min), reserved seats. Or the Keisei Skyliner from Ueno or Nippori, ~45 min.','Check the terminal on your booking, and be there 2 hrs before the flight.']},
+ 'osaka|nrt': {t:3.75, m:'Shinkansen + train', fare:17800, how:['Nozomi Shin-Osaka → Tokyo, ~2h30.','Narita Express from Tokyo Station to the airport, ~60 min. Be there 2 hrs before the flight.']},
  'seoul|icn': {t:1.3, m:'Train', fare:1200, how:['AREX express from Seoul Station to Incheon Airport, ~45–60 min.','Arrive 3 hrs before an international flight.']},
- 'kyoto|kix': {t:1.5, m:'Train', fare:3600, how:['JR Haruka direct from Kyoto Station, ~75 min.']}
 },
 // Every stop and idea. n name, a hub, h hours, d note, ll [lon, lat], tags (anime tech culture shopping night local craft food views).
 // Optional: rank (1 must-see, 2 great), rep (1 done before, 2 probably), open [open, close] in 24h decimals, after (not before this hour),
-// at (fixed start time), fee (local currency), closed (weekdays, 0=Sun), dates (only on these dates), src (info link), sys (arrive/fly-home).
+// at (fixed start time), fee (local currency), closed (weekdays, 0=Sun), dates (only on these dates), src (info link), sys (arrive/fly-home),
+// only (version ids it belongs to; the other versions leave it out).
 CAT: {
- arrive: {sys:1, n:'Land + get to the hotel', a:'tokyo', h:2, d:'Haneda is ~30 min from the center; Narita 1 hr+. Set up Suica in your phone wallet first.'},
- ginza: {n:'Ginza: Onitsuka Tiger + flagship stores', a:'tokyo', h:2.5, rank:2, tags:['shopping'], open:[11,20], ll:[139.765,35.671], d:'Onitsuka Tiger Ginza sells the handmade Nippon Made line downstairs, with some Japan-only pairs. Uniqlo, Muji and Itoya flagships are on the same street. Snow Peak’s Tokyo flagship is in KITTE by Tokyo Station, a 15-min walk.'},
+ arrive: {sys:1, n:'Land at Narita + get to the hotel', a:'tokyo', h:2, d:'The Narita Express runs to Shinjuku in ~80 min, or the Skyliner to Ueno in ~45. Set up Suica in your phone wallet first.'},
+ ginza: {n:'Ginza: Onitsuka Tiger + flagship stores', a:'tokyo', h:1.5, rank:2, tags:['shopping'], open:[11,20], ll:[139.765,35.671], d:'Onitsuka Tiger Ginza sells the handmade Nippon Made line downstairs, with some Japan-only pairs. Uniqlo, Muji and Itoya flagships are on the same street. Snow Peak’s Tokyo flagship is in KITTE by Tokyo Station, a 15-min walk.'},
  shinjuku: {n:'Shinjuku: Omoide Yokocho + Golden Gai', a:'tokyo', h:2, rep:1, tags:['night','food'], after:18, ll:[139.699,35.693], d:'Tiny yakitori alleys and bars. An easy first night.'},
  asakusa: {n:'Asakusa + Senso-ji', a:'tokyo', h:2, rank:2, rep:1, tags:['culture'], open:[7,17], ll:[139.797,35.715], d:'Go before 9 AM to beat the crowds.'},
  akiba: {n:'Akihabara', a:'tokyo', h:3, rank:2, rep:1, tags:['anime','tech','shopping'], open:[11,20], ll:[139.771,35.698], d:'Radio Kaikan, Mandarake, retro game shops and arcades. Akizuki Denshi and Sengoku are the electronics-parts shops for Pi/MCU builders.'},
  harajuku: {n:'Meiji Jingu + Harajuku', a:'tokyo', h:1.5, rep:1, tags:['culture','shopping'], open:[6,17], ll:[139.699,35.676], d:'Forest shrine, then Takeshita Street.'},
  shibuya: {n:'Shibuya Crossing + Shibuya Sky', a:'tokyo', h:2.5, rank:2, rep:1, tags:['views','night'], open:[10,22], fee:2700, ll:[139.701,35.659], d:'Book a sunset slot for Shibuya Sky.'},
- ghibli: {n:'Ghibli Museum, Mitaka', a:'tokyo', h:2.5, rank:1, tags:['anime'], open:[10,18], fee:1000, closed:[2], ll:[139.57,35.696], d:'No tickets at the door; the name on the ticket must match your ID. Closed Tuesdays.'},
+ ghibli: {n:'Ghibli Museum, Mitaka', a:'tokyo', h:2.5, rank:1, tags:['anime'], open:[10,18], fee:1000, closed:[2], ll:[139.57,35.696], d:'No tickets at the door; the name on the ticket must match your ID.'},
  kichijoji: {n:'Kichijoji + Inokashira Park', a:'tokyo', h:1.5, tags:['local','shopping'], open:[10,21], ll:[139.578,35.701], d:'Next to the Ghibli Museum. Relaxed shops and food.'},
  nakano: {n:'Nakano Broadway', a:'tokyo', h:2.5, rank:2, tags:['anime','shopping'], open:[12,20], ll:[139.666,35.709], d:'Four floors of anime, figures and retro toys. Same Chuo Line as Kichijoji.'},
  fuji: {n:'Mt. Fuji: Kawaguchiko + Chureito Pagoda', a:'fuji', h:5.5, rank:1, tags:['views','culture'], ll:[138.802,35.501], d:'A viewing day, not a climb: Chureito Pagoda is ~400 steps (10–15 min), regular shoes are fine. Keep this day swappable for clear weather.'},
@@ -119,9 +122,9 @@ CAT: {
  miraikan: {n:'Miraikan science museum', a:'tokyo', h:2, tags:['tech'], open:[10,17], fee:630, ll:[139.777,35.619], d:'Robotics and future tech, in Odaiba.'},
  nikko: {n:'Nikko shrines', a:'nikko', h:5, rank:2, tags:['culture'], open:[9,16.5], fee:1300, ll:[139.599,36.758], d:'Ornate Toshogu shrine in cedar forest.'},
  kamakura: {n:'Kamakura Great Buddha', a:'kamakura', h:4.5, tags:['culture'], open:[8,17], fee:300, ll:[139.536,35.317], d:'Giant bronze Buddha and seaside temples.'},
- toyota: {n:'Toyota Museum of Industry & Technology', a:'nagoya', h:2, rank:2, tags:['tech'], open:[9.5,16.5], fee:1000, closed:[1], ll:[136.879,35.183], d:'Toyota’s original red-brick factory: live loom demos, then the car hall. Closed Mondays.'},
- kaikan: {n:'Toyota Kaikan Museum (Toyota HQ)', a:'toyotacity', h:1.5, rank:1, tags:['tech'], open:[9.5,17], closed:[0], ll:[137.156,35.055], d:'Free showroom of current Toyota and Lexus models and tech at global HQ. Closed Sundays. Factory tours appear suspended, so check before you go.'},
- toyotaauto: {n:'Toyota Automobile Museum', a:'nagakute', h:2, rank:2, tags:['tech'], open:[9.5,16.5], fee:1200, closed:[1], ll:[137.088,35.175], d:'Cars from every era and country, Toyota and Lexus included. Closed Mondays.'},
+ toyota: {n:'Toyota Museum of Industry & Technology', a:'nagoya', h:2, rank:2, tags:['tech'], open:[9.5,16.5], fee:1000, closed:[1], ll:[136.879,35.183], d:'Toyota’s original red-brick factory: live loom demos, then the car hall.'},
+ kaikan: {n:'Toyota Kaikan Museum (Toyota HQ)', a:'toyotacity', h:1.5, rank:1, tags:['tech'], open:[9.5,17], closed:[0], ll:[137.156,35.055], d:'Free showroom of current Toyota and Lexus models and tech at global HQ. Factory tours appear suspended, so check before you go.'},
+ toyotaauto: {n:'Toyota Automobile Museum', a:'nagakute', h:2, rank:2, tags:['tech'], open:[9.5,16.5], fee:1200, closed:[1], ll:[137.088,35.175], d:'Cars from every era and country, Toyota and Lexus included.'},
  nagoyaeat: {n:'Nagoya dinner: miso katsu + tebasaki wings', a:'nagoya', h:1.5, tags:['food'], after:17, ll:[136.906,35.163], d:'Dishes you only really find in Nagoya.'},
  kappabashi: {n:'Kappabashi Kitchen Street', a:'tokyo', h:1.5, rank:2, tags:['craft','shopping'], open:[10,17], ll:[139.788,35.713], d:'A whole street of chef-supply shops: Japanese knives, plastic food samples, ceramics. Next to Asakusa.'},
  tsukiji: {n:'Tsukiji Outer Market', a:'tokyo', h:1.5, rank:2, tags:['food'], open:[7,14], ll:[139.77,35.665], d:'Street-food breakfast: tamagoyaki, fresh sushi, grilled scallops. Go early; many stalls close by early afternoon.'},
@@ -147,7 +150,7 @@ CAT: {
  kaiyukan: {n:'Kaiyukan Aquarium', a:'osaka', h:2.5, tags:['local'], open:[10,20], fee:2700, ll:[135.429,34.655], d:'One of the world’s biggest aquariums, built around a whale-shark tank.'},
  kokoen: {n:'Kokoen Garden', a:'himeji', h:1, tags:['culture'], open:[9,17], fee:310, ll:[134.69,34.838], d:'Nine walled gardens next to Himeji Castle.'},
  myeongdong: {n:'Myeongdong street food night', a:'seoul', h:2, rank:2, tags:['food','shopping','night'], open:[12,23], after:17, ll:[126.985,37.561], d:'Stall after stall of tteokbokki, egg bread and skewers, plus Korean skincare shops.'},
- gyeongbok: {n:'Gyeongbokgung Palace', a:'seoul', h:2, rank:1, tags:['culture'], open:[9,18], fee:330, closed:[2], ll:[126.977,37.58], d:'The main royal palace; rent a hanbok nearby and you get in free. Closed Tuesdays.'},
+ gyeongbok: {n:'Gyeongbokgung Palace', a:'seoul', h:2, rank:1, tags:['culture'], open:[9,18], fee:330, closed:[2], ll:[126.977,37.58], d:'The main royal palace; rent a hanbok nearby and you get in free.'},
  bukchon: {n:'Bukchon Hanok Village', a:'seoul', h:1.5, rank:2, tags:['culture','local'], open:[10,17], ll:[126.985,37.582], d:'Hillside lanes of traditional wooden houses between the palaces; people live here, so keep it quiet.'},
  gwangjang: {n:'Gwangjang Market', a:'seoul', h:1.5, rank:1, tags:['food'], open:[9,23], ll:[126.999,37.57], d:'Seoul’s big food market: mung bean pancakes, knife-cut noodles, raw beef yukhoe. It got very crowded after Netflix. Go on a weekday around 10:00–11:30, when the food alley is open but before the 12:00–15:00 lunch crush and the 18:00–20:00 after-work rush; avoid weekends, and eat at one of the other knife-noodle counters instead of the Netflix stall.'},
  hongdae: {n:'Hongdae nightlife + karaoke', a:'seoul', h:2.5, rank:2, tags:['night'], after:18, ll:[126.924,37.556], d:'University district with buskers, bars, arcades and noraebang (karaoke) rooms.'},
@@ -161,7 +164,7 @@ CAT: {
  hyundai: {n:'Hyundai Motorstudio Seoul', a:'seoul', h:1, tags:['tech'], open:[10,20], ll:[127.033,37.522], d:'Hyundai/Genesis showroom-gallery in Gangnam; a counterpoint to your Toyota day.'},
  dmz: {n:'DMZ day tour', a:'seoul', h:8, rank:2, tags:['culture'], fee:9000, d:'Full-day tour to the North Korean border and an infiltration tunnel. Book a tour ahead; bring your passport.'},
  chimaek: {n:'Chimaek: fried chicken + beer', a:'seoul', h:1.5, tags:['food','night'], after:20, ll:[126.923,37.555], d:'Korea’s favorite late-night meal.'},
- flyhomeicn: {sys:1, n:'Fly home from Incheon', a:'icn', h:3, d:'ICN → SFO nonstops (United, Korean Air, Air Premia) leave between about 11:30 AM and 9 PM and land the same day; an evening one keeps your Sunday morning. Arrive 3 hrs early.'},
+ flyhomeicn: {sys:1, n:'Fly home from Incheon', a:'icn', h:3},
  scmaglev: {n:'SCMaglev & Railway Park', a:'nagoya', h:2.5, rank:2, tags:['tech'], open:[10,17], fee:1000, ll:[136.848,35.048], d:'Real Shinkansen and maglev cars. ~25 min from Nagoya Sta. Check closed days.'},
  ghiblipark: {n:'Ghibli Park', a:'nagoya', h:5, rank:2, tags:['anime'], fee:3500, d:'Separate from the Ghibli Museum. Timed tickets.'},
  tkybeef: {n:'Takayama old town: Hida beef + sake breweries', a:'takayama', h:2, rank:2, tags:['food','local'], open:[9,17], ll:[137.261,36.141], d:'Hida beef sushi on rice crackers; breweries with cedar balls over the door.'},
@@ -181,7 +184,7 @@ CAT: {
  nishiki: {n:'Nishiki Market + Aritsugu knives', a:'kyoto', h:1.5, rep:2, tags:['food','craft'], open:[10,17], ll:[135.765,35.005], d:'Covered food street; most stalls close around 5 PM. Aritsugu has made knives here since 1560 and will engrave your name.'},
  manga: {n:'Kyoto International Manga Museum', a:'kyoto', h:2, tags:['anime'], open:[10,17.5], fee:1200, ll:[135.759,35.012], d:'Walls of manga you can read.'},
  railmuseum: {n:'Kyoto Railway Museum', a:'kyoto', h:2.5, rank:2, tags:['tech'], open:[10,17], fee:1500, ll:[135.743,34.987], d:'Steam roundhouse to 0-series Shinkansen.'},
- nintendo: {n:'Nintendo Museum', a:'uji', h:3, rank:1, tags:['anime','tech'], open:[10,18], fee:3300, closed:[2], ll:[135.787,34.899], d:'In Nintendo’s old factory. Lottery tickets; names must match ID. Closed Tuesdays.', src:'https://museum.nintendo.com/en/guide/'},
+ nintendo: {n:'Nintendo Museum', a:'uji', h:3, rank:1, tags:['anime','tech'], open:[10,18], fee:3300, closed:[2], ll:[135.787,34.899], d:'In Nintendo’s old factory. Names on tickets must match ID.', src:'https://museum.nintendo.com/en/guide/'},
  ujitown: {n:'Uji: Byodo-in + matcha', a:'uji', h:2, tags:['culture','food'], open:[8.5,17.5], fee:700, ll:[135.808,34.889], d:'The temple on the ¥10 coin; matcha everything.'},
  dotonbori: {n:'Dotonbori night food crawl', a:'osaka', h:2, rep:2, tags:['food','night'], open:[11,23], after:17, ll:[135.501,34.669], d:'Takoyaki, okonomiyaki, neon.'},
  usj: {n:'Universal Studios: Super Nintendo World', a:'osaka', h:10, rank:1, tags:['anime'], open:[9,21], fee:20000, ll:[135.432,34.666], d:'Full day. Buy tickets and an Express Pass early to guarantee Nintendo World entry.'},
@@ -191,7 +194,8 @@ CAT: {
  himeji: {n:'Himeji Castle', a:'himeji', h:3, rank:2, tags:['culture'], open:[9,16], fee:2500, ll:[134.694,34.839], d:'Japan’s finest original castle.'},
  kobebeef: {n:'Kobe beef lunch', a:'kobe', h:2.5, tags:['food'], open:[11,21], after:11.5, ll:[135.195,34.692], d:'Lunch sets cost far less than dinner. It’s on the train line back from Himeji.'},
  nara: {n:'Nara deer park + Todai-ji', a:'nara', h:4, rep:1, tags:['culture'], open:[7,17], fee:800, ll:[135.84,34.685], d:'Already done on your 2025 tour.'},
- flyhome: {sys:1, n:'Fly home from Osaka (KIX)', a:'kix', h:3, d:'United’s daily nonstop to SFO has recently left around 5–6:30 PM and lands the same morning. Rapi:t from Namba is ~40 min; arrive 3 hrs early.'},
+ flyhomenrt: {sys:1, n:'Fly home from Narita (ZIPAIR)', a:'nrt', h:2},
+ sedonadinner: {n:'Early dinner with Sedona & Isabelle', a:'tokyo', h:2, tags:['food','night'], at:16.5, dates:['2027-04-18','2027-04-20'], only:['express','japan'], ll:[139.7631,35.6749], d:'Up to 7 of you: Adrien, Sedona, Isabelle and your Tokyo friend join, before the night flight. Yurakucho’s izakaya under the train tracks are one stop from Tokyo Station.'},
  noritake: {n:'Noritake Garden: paint your own plate', a:'nagoya', h:1.5, tags:['craft','shopping'], open:[10,17], fee:2500, closed:[1], ll:[136.88129,35.17949], d:"Noritake's porcelain campus is a short walk from the Toyota Museum of Industry & Technology; paint a plate or mug (from ¥2,500, about 90 min, walk-in on weekdays) and it's fired and mailed to you about a month later (overseas postage extra).", src:'https://www.noritake.co.jp/mori/handmade/experience/'},
  atsuta: {n:'Atsuta Shrine', a:'nagoya', h:1.5, tags:['culture','food'], ll:[136.90867,35.12736], d:"One of Shinto's most important shrines, keeper of the sacred Kusanagi sword, in wooded grounds; the Kusanagi-kan sword museum is ¥800, and Miya Kishimen inside the grounds serves noodles 9:00–4:30 PM.", src:'https://www.japan-guide.com/e/e3301.html'},
  endoji: {n:'Endoji arcade + Shikemichi', a:'nagoya', h:1.5, tags:['night','local','food'], after:17, ll:[136.89126,35.17626], d:"Nagoya's oldest shopping street (from 1612), about a 10-min walk from Nagoya Station, now full of retro gastropubs and wine bars; walk the old-warehouse Shikemichi lane next door first, then pick a bar.", src:'https://aichinow.pref.aichi.jp/en/night/search/detail/451/'},
@@ -207,7 +211,7 @@ CAT: {
  tofukuji: {n:'Tofuku-ji: Tsutenkyo bridge + Zen gardens', a:'kyoto', h:1, tags:['culture'], open:[9,16], fee:1200, ll:[135.7737,34.9772], d:'One JR stop from Fushimi Inari, so it slots in right after the 8 AM hike: a covered wooden bridge over a maple ravine (¥600), plus the checkerboard moss gardens of the Hojo (¥600 from Nov 2026). Last entry 16:00.', src:'https://tofukuji.jp/guide/'},
  sanjusangendo: {n:'Sanjusangendo: 1,001 Kannon statues', a:'kyoto', h:1, tags:['culture'], open:[8.5,17], fee:600, ll:[135.7718,34.9882], d:'A very long wooden hall lined with 1,001 gilded Kannon statues, the most striking temple interior in Kyoto. 7 min from Keihan Shichijo, on the way between Kyoto Station and Kiyomizu. No photos inside; last entry 16:30.', src:'https://www.walkerplus.com/spot/ar0726s580252/price.html'},
  toji: {n:'Toji temple + five-story pagoda', a:'kyoto', h:1, tags:['culture'], open:[8,17], fee:800, ll:[135.7476,34.9806], d:"Japan's tallest wooden pagoda, about 15 min on foot from Kyoto Station, a good first stop on arrival afternoon. The Kondo and Kodo halls (¥800) hold a '3D mandala' of Buddhist statues; last entry 16:30.", src:'https://toji.or.jp/admission/'},
- umeyu: {n:'Sauna no Umeyu (retro sento)', a:'kyoto', h:1.5, tags:['local','night'], open:[6,24], after:19, fee:550, closed:[4], ll:[135.7657,34.993], d:"A retro neighborhood bathhouse by the Takase canal and a cult favorite of Kyoto sauna fans; the sauna is included in the regular Kyoto bath fee (¥550 since Apr 2025). Open until 2 AM, so it's a good end to a Gion or Kiyamachi night. Closed Thursdays.", src:'https://ja.kyoto.travel/tourism/article/asakanko-yorukanko/post/single.php?id=133'},
+ umeyu: {n:'Sauna no Umeyu (retro sento)', a:'kyoto', h:1.5, tags:['local','night'], open:[6,24], after:19, fee:550, closed:[4], ll:[135.7657,34.993], d:"A retro neighborhood bathhouse by the Takase canal and a cult favorite of Kyoto sauna fans; the sauna is included in the regular Kyoto bath fee (¥550 since Apr 2025). Open until 2 AM, so it's a good end to a Gion or Kiyamachi night.", src:'https://ja.kyoto.travel/tourism/article/asakanko-yorukanko/post/single.php?id=133'},
  monkeypark: {n:'Arashiyama Monkey Park Iwatayama', a:'kyoto', h:1.5, tags:['local'], open:[9,16], fee:800, ll:[135.6767,35.0114], d:'A steep uphill walk from the south end of Togetsukyo to a hilltop where wild macaques roam freely and humans feed them from inside a caged hut, with a view over Kyoto. It opens at 9:00, so go right after the bamboo grove.', src:'https://summer.walkerplus.com/odekake/detail/ar0726s12155/data.html'},
  teagrind: {n:'Grind your own matcha at Fukujuen Uji Kobo', a:'uji', h:1, tags:['craft','food'], open:[11,16], fee:2200, ll:[135.8106,34.8903], d:"Turn a stone tea mill to make your own matcha (40 min, ¥2,200), a few minutes' walk from Byodo-in. Sessions run 11:00–15:00 last entry; book by phone (+81-50-3152-2930). Walk-ins are taken only if there's space.", src:'https://experience.fukujuen.com/en/modelcourse/ujikoubou-stone-mill'},
  euphonium: {n:'Sound! Euphonium walk: Uji Bridge to Daikichiyama', a:'uji', h:1.5, tags:['anime','local'], ll:[135.8063,34.893], d:"Uji is the setting of KyoAni's Sound! Euphonium. Walk the anime's spots from Uji Bridge along the river, up to the Daikichiyama lookout and over to Agata Shrine, using Keihan's official 'stage visit' map.", src:'https://www.keihan.co.jp/euphonium/'},
@@ -216,8 +220,8 @@ CAT: {
  uranamba: {n:'Ura-Namba izakaya crawl', a:'osaka', h:2, tags:['night','food'], after:17, ll:[135.5047,34.6656], d:'The backstreets east of Namba Station (Sennichimae, Torame Yokocho food alley, the Misono Building) are packed with tiny izakaya and standing bars. Hop between 2–3 with a drink and one dish each, and carry cash. Torame Yokocho gets hard for groups on Fri/Sat.', src:'https://www.magical-trip.com/media/discover-the-food-kitchen-of-osaka-ura-namba'},
  tongin: {n:'Tongin Market coin lunchbox', a:'seoul', h:1, tags:['local','food'], open:[11,15], fee:1060, closed:[1], ll:[126.97,37.5808], d:"Buy brass yeopjeon coins (₩500 each, about ₩10,000 a head) and fill a lunch tray stall by stall, including the market's oil tteokbokki (there's a non-spicy soy version). Coins are sold 11:00–15:00 on weekdays; closed Mondays and the 3rd Sunday, a 10-min walk west of Gyeongbokgung.", src:'https://magister1318.blog/en/tongin-market-coin-lunchbox-2026'},
  mangwon: {n:'Mangwon Market + Han River picnic', a:'seoul', h:1.5, tags:['local','food'], open:[10,20], ll:[126.906,37.5566], d:'The Gwangjang alternative: a neighborhood market where Mapo locals actually shop; graze on dakgangjeong, croquettes and jeon without the tour-group crush, then carry it 15 min south to Mangwon Hangang Park. Mangwon Stn (Line 6) exit 2 is one stop from Hapjeong, so it pairs easily with a Hongdae night; many stalls wind down by early evening.', src:'https://mediahub.seoul.go.kr/archives/2018984'},
- secretgarden: {n:'Changdeokgung Secret Garden tour', a:'seoul', h:2, tags:['culture'], open:[9,18], fee:850, closed:[1], ll:[126.99,37.5779], d:'The UNESCO palace bordering Bukchon hides a royal garden (Huwon) you can only enter on a ~90-min guided walk. Book the English slot on the Royal Palaces site at 10:00 KST six days ahead (half the places are sold on-site from 09:00); closed Mondays.', src:'https://www.seoultourism.org/changdeokgung-secret-garden-guide/'},
- jongmyo: {n:'Jongmyo Shrine', a:'seoul', h:1.5, tags:['culture'], open:[9,18], fee:110, closed:[2], ll:[126.9939,37.575], d:"Korea's royal ancestral shrine, whose very long main hall reopened in April 2025 after a five-year restoration and is far quieter than the palaces. On weekdays entry is by timed ~1-hour guided tour (check English times on the Royal Palaces site); closed Tuesdays, and Gwangjang Market is a 15-min walk east.", src:'https://mediahub.seoul.go.kr/archives/2019035'},
+ secretgarden: {n:'Changdeokgung Secret Garden tour', a:'seoul', h:2, tags:['culture'], open:[9,18], fee:850, closed:[1], ll:[126.99,37.5779], d:'The UNESCO palace bordering Bukchon hides a royal garden (Huwon) you can only enter on a ~90-min guided walk. Book the English slot on the Royal Palaces site at 10:00 KST six days ahead (half the places are sold on-site from 09:00).', src:'https://www.seoultourism.org/changdeokgung-secret-garden-guide/'},
+ jongmyo: {n:'Jongmyo Shrine', a:'seoul', h:1.5, tags:['culture'], open:[9,18], fee:110, closed:[2], ll:[126.9939,37.575], d:"Korea's royal ancestral shrine, whose very long main hall reopened in April 2025 after a five-year restoration and is far quieter than the palaces. On weekdays entry is by timed ~1-hour guided tour (check English times on the Royal Palaces site). Gwangjang Market is a 15-min walk east.", src:'https://mediahub.seoul.go.kr/archives/2019035'},
  bongeunsa: {n:'Bongeunsa Temple', a:'seoul', h:1, tags:['culture'], open:[5,21], ll:[127.0568,37.5151], d:"A centuries-old Buddhist temple directly across from COEX, with a giant standing Maitreya Buddha against the Gangnam towers; lanterns usually go up ahead of Buddha's Birthday (May 13, 2027), so you may catch them. On Thursdays foreigners can join a 2 PM temple-life program (tour, tea, sutra copying) booked at eng.templestay.com.", src:'https://thetravelnews.co.kr/2026/04/bongeunsa-seoul-korean-temples-guide/'},
  naksan: {n:'Naksan Park & Seoul City Wall at night', a:'seoul', h:1.5, tags:['night','culture','local'], after:19, ll:[127.0076,37.5805], d:"Walk the lit Joseon-era fortress wall up to Naksan Park for a free skyline view that takes in both N Seoul Tower and Lotte World Tower. It's about 630 m uphill from Hyehwa Stn (Line 4) exit 2, with Ihwa village's cafés along the wall path.", src:'https://www.starnewskorea.com/en/business-life/2026/08/11/2026081117194867403'},
  hipjiro: {n:"Euljiro 'Hipjiro' alleys & Nogari Alley", a:'seoul', h:2, tags:['night','local','food'], open:[17,24], after:18, ll:[126.9919,37.5656], d:"After the print and tool shops pull down their painted shutters, Euljiro's back alleys turn into a crawl of hidden upstairs bars plus Nogari Alley's plastic-stool tables of draft beer and dried pollack. Start at Euljiro 3-ga Stn after dark and carry some cash for the old hofs.", src:'https://mediahub.seoul.go.kr/archives/2018994'},
@@ -245,7 +249,7 @@ CAT: {
  tocho: {n:'Tokyo Metropolitan Government Building: free night view + projection mapping', a:'tokyo', h:1, tags:['night'], open:[9.5,21.5], after:18, ll:[139.69177,35.68963], d:"The free 45th-floor observatory (south tower, open to 9:30 PM) looks over the lit-up city. Then watch the free projection-mapping show on the building's east wall; in April shows run every half hour from 7 PM. It's a 10-min walk from Shinjuku West Exit.", src:'https://www.zaimu.metro.tokyo.lg.jp/tochousha/goannai/tenbou'},
  battingsj: {n:'Shinjuku Batting Center', a:'tokyo', h:1, tags:['local','night'], open:[10,28], fee:400, ll:[139.70438,35.6967], d:'Kabukicho batting cages open since 1978, with an LED pitcher throwing 70–130 km/h and free helmet loans; ¥400 a game, open till 4 AM, a fun stop between dinner and Golden Gai.', src:'https://www.gotokyo.org/jp/new-and-now/new-and-trending/250825/topics.html'},
  ebisuyokocho: {n:'Ebisu Yokocho', a:'tokyo', h:1.5, tags:['night','food'], after:18, ll:[139.71091,35.64804], d:'About 20 tiny food-and-drink stalls packed into a former covered market, one Yamanote stop from Shibuya, where young locals bar-hop. Each stall keeps its own hours, and weekend nights fill up, so arrive by 7 PM.', src:'https://ebisu-yokocho.com/'},
- kosugiyu: {n:'Kosugiyu Harajuku (public bath)', a:'tokyo', h:1, tags:['local'], open:[7,23], fee:600, closed:[4], ll:[139.70497,35.66852], d:"Modern sento in the basement of the Harakado mall where Omotesando meets Meiji-dori, run by Koenji's beloved Kosugiyu and known for its milky bath. ¥600, towels ¥100–200 to rent; wash at the stools before you soak. Closed Thursdays.", src:'https://kosugiyu-harajuku.jp/'},
+ kosugiyu: {n:'Kosugiyu Harajuku (public bath)', a:'tokyo', h:1, tags:['local'], open:[7,23], fee:600, closed:[4], ll:[139.70497,35.66852], d:"Modern sento in the basement of the Harakado mall where Omotesando meets Meiji-dori, run by Koenji's beloved Kosugiyu and known for its milky bath. ¥600, towels ¥100–200 to rent; wash at the stools before you soak.", src:'https://kosugiyu-harajuku.jp/'},
  koenji: {n:'Koenji vintage streets', a:'tokyo', h:1.5, tags:['shopping','local'], ll:[139.6491,35.7046], d:"Walk the covered PAL arcade south from Koenji Station into Look Street, lined with vintage-clothing shops, cafés and small family businesses. It's one stop past Nakano, but on weekends Chuo Rapid trains skip Koenji, so take the yellow Chuo-Sobu local.", src:'https://www.gotokyo.org/en/destinations/western-tokyo/koenji/index.html'},
  kiya: {n:'Nihonbashi Kiya knife shop', a:'tokyo', h:1, tags:['craft','shopping'], open:[11,19], ll:[139.77405,35.68645], d:'Knife and kitchen-tool maker founded in 1792, in COREDO Muromachi at Mitsukoshimae Station (3 stops from Ginza on the Ginza Line), known for sharpening the knife you buy. Pack knives in checked bags.', src:'https://www.kiya-hamono.co.jp/english/store_info.html'},
  eastgardens: {n:'Imperial Palace East Gardens', a:'tokyo', h:1.5, tags:['culture'], open:[9,17], closed:[1,5], ll:[139.7603,35.6861], d:"Free gardens on the site of Edo Castle's inner citadel: giant stone walls, old guardhouses and the base of the castle keep. Enter at Otemon gate, 15 min from Tokyo Station; closed Mondays and Fridays, so only your Saturday or Sunday works.", src:'https://www.kunaicho.go.jp/event/higashigyoen/higashigyoen.html'}
@@ -314,14 +318,16 @@ FOOD: [
 // Book-by checklist. when, what, k (a stop or hub id: only shown when it is on the plan). stays:1 marks the one item that
 // stands for all hotel stays; each stay is ticked off in Overview → Where you sleep.
 BOOK: [
- {id:'hotels', stays:1, when:'Now', what:'Hotels for every stay; tick each one off in Overview. Takayama for Apr 14 (festival night) first: rooms go early. Fallback: Gero, about 45 min by train.'},
+ {id:'hotels', stays:1, when:'Now', what:'Hotels for every stay; tick each one off in Overview. Takayama for Apr 14 (festival night) first: rooms go early.'},
  {id:'nintendo', when:'January', what:'Nintendo Museum lottery entries for April visits. Each person needs a free Nintendo Account.', k:'nintendo'},
  {id:'ghiblipark', when:'~Feb 9, 9 PM PT', what:'Ghibli Park April tickets (it has gone on sale on the 10th, two months out, at 2 PM Japan time; confirm on the site).', k:'ghiblipark'},
  {id:'ghibli', when:'Mar 9, 5 PM PT', what:'Ghibli Museum April tickets (10 AM Japan time, Mar 10). Sells out in minutes; have accounts ready.', k:'ghibli'},
  {id:'trains', when:'~1 month out', what:'Shinkansen, Hida and Thunderbird seats (smartEX / JR West online). Shibuya Sky sunset slot.'},
  {id:'usj', when:'Early', what:'Universal Studios tickets + Express Pass.', k:'usj'},
- {id:'flight-kix', when:'Now-ish', what:'Flight home: Osaka (KIX) → SFO on your last day. United flies it nonstop daily, recently leaving around 5–6:30 PM.', k:'kix'},
- {id:'flights-kr', when:'Now-ish', what:'Osaka (KIX) → Busan (PUS) flight on Tue Apr 20, and Seoul (ICN) → SFO home on Sun Apr 25 (pick an evening departure to keep Sunday morning). Watch budget-airline bag fees.', k:'busan'},
+ {id:'flight-zipair', when:'Now-ish', what:'ZIPAIR round trip with the group: SFO 4:50 PM Thu Apr 8 → Narita 8:00 PM Fri Apr 9, and home from Narita on your last day on ZG26, which has left around 9:30 PM and landed in SFO the same afternoon (confirm the April time when you book). The fare is a seat plus 7 kg of carry-on, both bags combined; if souvenirs won’t fit, add a checked bag for the flight home (from ~$54).', k:'nrt'},
+ {id:'zipair-meals', when:'A day before each flight', what:'Pre-order ZIPAIR meals on zipair.net, about ¥1,500–3,000 each (water comes with them). Nothing is free on board.', k:'nrt'},
+ {id:'dinner7', when:'~1 month out', what:'A table for up to 7 with Sedona & Isabelle at about 4:30 PM on your last day: an izakaya private room (個室) in Yurakucho on Tabelog.', k:'sedonadinner'},
+ {id:'flights-kr', when:'Now-ish', what:'Osaka (KIX) → Busan (PUS) flight on Tue Apr 20, and Seoul (ICN) → SFO home on Sun Apr 25: United, Korean Air and Air Premia fly it nonstop between about 11:30 AM and 9 PM, landing the same day, so an evening one keeps your Sunday morning. Watch budget-airline bag fees.', k:'busan'},
  {id:'k-arrival', when:'Apr 17–19', what:'Korea e-Arrival Card, online within 72 hours before you land. No K-ETA needed for US passports through 2027.', k:'busan'},
  {id:'ktx', when:'~Feb 22', what:'KTX seats Busan → Seoul for Thu Apr 22 morning on Korail’s English site or app (letskorail.com). Sales open 2 months ahead.', k:'busan'},
  {id:'skycapsule', when:'Mar 22, 3 PM PT', what:'Haeundae Blueline Park Sky Capsule slot for Wed Apr 21. Official sales open Tuesdays at 7 AM Korea time for 4 weeks out; Klook is the backup. One car fits 4.', k:'bsskycapsule'},
@@ -331,7 +337,7 @@ BOOK: [
 ],
 // The default plan (the Full version): [hub you sleep in, [stop ids], start hour].
 DEF: [
- ['tokyo',['arrive','ginza','shinjuku'],15],
+ ['tokyo',['arrive','shinjuku'],20],
  ['tokyo',['asakusa','akiba','harajuku','shibuya'],8],
  ['tokyo',['ghibli','kichijoji','nakano'],9],
  ['tokyo',['fuji'],7],
@@ -353,12 +359,12 @@ DEF: [
 // lists (title, intro, DEF…); budget merges one level deep; skip leaves out hubs it never visits. Days, PTO, the
 // back-at-work date and the cost are computed for each one (PTO from leaveHome).
 VERSIONS: [
- {id:'full', name:'Full: Japan + Busan + Seoul'},
+ {id:'full', name:'Full: Japan + Busan + Seoul', skip:['nrt']},
  {id:'japan', name:'Japan, back Wed', title:'Japan',
-  intro:"Tokyo, Takayama's spring festival, Kanazawa, Kyoto and Osaka by train, flying home from Kansai.",
-  skip:['busan','seoul','icn'], budget:{flights:[{id:'out', label:'SFO → Tokyo, one-way', usd:600},{id:'kix-home', label:'Osaka (KIX) → SFO, one-way', usd:600}]},
+  intro:"Tokyo, Takayama's spring festival, Kanazawa, Kyoto and Osaka by train, then the bullet train back to Tokyo for an early dinner with Sedona & Isabelle and the night flight home from Narita.",
+  skip:['busan','seoul','icn'], budget:{flights:[{id:'zipair', label:'SFO ⇄ Tokyo (Narita) round trip, ZIPAIR', usd:1231},{id:'zipair-meals', label:'ZIPAIR meals, pre-ordered (2 each way)', usd:60}]},
   DEF: [
-  ['tokyo',['arrive','ginza','shinjuku'],15],
+  ['tokyo',['arrive','shinjuku'],20],
   ['tokyo',['asakusa','akiba','harajuku','shibuya'],8],
   ['tokyo',['ghibli','kichijoji','nakano'],9],
   ['tokyo',['fuji'],7],
@@ -369,22 +375,22 @@ VERSIONS: [
   ['kyoto',['inari','kiyomizu','nishiki','gion'],7],
   ['kyoto',['nintendo','ujitown'],9],
   ['osaka',['arashiyama','dendentown','uranamba'],7.5],
-  ['kix',['kuromon','doguyasuji','flyhome'],8.5]
+  ['nrt',['kuromon','doguyasuji','sedonadinner','flyhomenrt'],8.5]
   ]},
  {id:'express', name:'Express, back Mon', title:'Japan express',
-  intro:"Tokyo, Takayama's spring festival, Kanazawa and Kyoto by train, flying home from Kansai. Skips Osaka and the slower Kyoto days.",
-  skip:['busan','seoul','icn'], budget:{flights:[{id:'out', label:'SFO → Tokyo, one-way', usd:600},{id:'kix-home', label:'Osaka (KIX) → SFO, one-way', usd:600}]},
+  intro:"Tokyo, Takayama's spring festival, Kanazawa, Kyoto and a night in Osaka, then the bullet train back to Tokyo for an early dinner with Sedona & Isabelle and the night flight home from Narita. Skips Arashiyama and the slower Kyoto days.",
+  skip:['busan','seoul','icn'], budget:{flights:[{id:'zipair', label:'SFO ⇄ Tokyo (Narita) round trip, ZIPAIR', usd:1231},{id:'zipair-meals', label:'ZIPAIR meals, pre-ordered (2 each way)', usd:60}]},
   DEF: [
-  ['tokyo',['arrive','ginza','shinjuku'],15],
+  ['tokyo',['arrive','shinjuku'],20],
   ['tokyo',['asakusa','akiba','harajuku','shibuya'],8],
   ['tokyo',['ghibli','kichijoji','nakano'],9],
   ['tokyo',['fuji'],7],
   ['nagoya',['toyota','kaikan','nagoyaeat'],7.5],
   ['takayama',['tkyfloats','tkybeef','tkynight'],7.5],
   ['kanazawa',['tkymarket','tkyproc','chaya','kazuemachi'],7.5],
-  ['kyoto',['omicho','kenrokuen','kiyomizu','gion'],8.5],
-  ['kyoto',['inari','nintendo','ujitown','pontocho'],7],
-  ['kix',['arashiyama','flyhome'],7.5]
+  ['kyoto',['omicho','kenrokuen','kiyomizu','gion','pontocho'],8.5],
+  ['osaka',['inari','nintendo','ujitown','dotonbori','uranamba'],7],
+  ['nrt',['kuromon','doguyasuji','sedonadinner','flyhomenrt'],8.5]
   ]}
 ]
 };
