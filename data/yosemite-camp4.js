@@ -1,11 +1,12 @@
-// Yosemite Camp 4: one night at the Valley's walk-in climbers' campground, from Fresno, with friends. A someday trip for
-// any weekend: the date is a placeholder (a winter one, when sites are first-come). Researched Dec 18, 2026 (NPS Camp 4,
-// campground and Yosemite Falls Trail pages). Weather is live on Overview. See the README for the fields.
+// Yosemite Camp 4: one night at the Valley's walk-in climbers' campground, from Fresno, with friends. For any
+// weekend: change the dates on Overview (the default is a winter one, when sites are first-come). Researched Dec 2026
+// (NPS Camp 4, campground and Yosemite Falls Trail pages). Weather is live on Overview. See the README for the fields.
 window.TRIP = {
 id: 'yosemite-camp4',
 title: 'Yosemite Camp 4',
-intro: 'Someday trip for any weekend (the date is a placeholder): one night at Camp 4, the walk-in campground where Yosemite climbing grew up. Hike to Columbia Rock straight from camp, watch the boulderers, cook over the fire, then Tunnel View on the way home.',
+intro: 'One night at Camp 4, the walk-in campground where Yosemite climbing grew up. Hike to Columbia Rock straight from camp, watch the boulderers, cook over the fire, then Tunnel View on the way home.',
 startDate: [2027,1,9],
+tz: 'America/Los_Angeles',          // for sunrise and sunset stops
 start: 'fresno',
 airports: ['fresno'],               // home: the last night is back in your own bed
 drive: true,
@@ -30,7 +31,7 @@ foodTips: [
  'Dinner is over the fire, with a camp stove as the backup. If it pours, Base Camp Eatery is a 5-minute walk from camp.'
 ],
 budget: {food:[[25,'Lean'],[35,'Normal'],[50,'Treat']], foodDefault:35, local:4, misc:10, defaultRate:10, rate:{valley:10}, flights:[],
- note:'Gas assumes ~28 mpg at ~$4.75 a gallon, split four ways. Park fees cover the park pass (see Book by), split four ways. Extras cover firewood and showers.'},
+ note:'Gas assumes about 28 mpg at about $4.75 a gallon, split four ways. Park fees cover the park pass (see Book by), split four ways. Extras cover firewood and showers.'},
 // Places. ll [lon, lat]. Optional: sn short name, why, eats, stay (what to book).
 HUB: {
  fresno: {n:'Fresno (home)', sn:'Fresno', ll:[-119.7871,36.7378]},
@@ -39,9 +40,9 @@ HUB: {
 },
 // Drives between places, 'a|b' (works both ways). t hours, m mode, fare = gas per person ($), how steps.
 LEG: {
- 'fresno|valley': {t:2.5, m:'Drive', fare:4, how:['CA-41 north through Oakhurst and Fish Camp, in the South Entrance and down Wawona Rd to the Valley (~94 mi). Camp 4 is on Northside Dr, just west of Yosemite Valley Lodge.']},
- 'fresno|oakhurst': {t:1, m:'Drive', fare:2, how:['CA-41 north (~47 mi).']},
- 'valley|oakhurst': {t:1.5, m:'Drive', fare:3, how:['Wawona Rd and CA-41 south, out the South Entrance (~67 mi).']}
+ 'fresno|valley': {t:2.5, m:'Drive', fare:4, how:['CA-41 north through Oakhurst and Fish Camp, in the South Entrance and down Wawona Rd to the Valley (about 94 mi). Camp 4 is on Northside Dr, just west of Yosemite Valley Lodge.']},
+ 'fresno|oakhurst': {t:1, m:'Drive', fare:2, how:['CA-41 north (about 47 mi).']},
+ 'valley|oakhurst': {t:1.5, m:'Drive', fare:3, how:['Wawona Rd and CA-41 south, out the South Entrance (about 67 mi).']}
 },
 // Stops and ideas. n, a (place), h hours, d note, ll [lon, lat], tags, rank (1 must-see, 2 great), open, after, at (fixed start), fee ($ per person), closed (weekdays, 0=Sun), src.
 CAT: {
@@ -50,9 +51,9 @@ CAT: {
  basecamp: {n:'Lunch at Base Camp Eatery', a:'valley', h:0.75, tags:['food'], food:'basecamp'},
  boulder: {n:'Columbia Boulder', a:'valley', h:0.5, tags:['climb'], ll:[-119.6036,37.7417], d:'Camp 4 is on the National Register of Historic Places for its part in the rise of rock climbing. Look for the chalk lightning bolt of Midnight Lightning, the Valley’s famous boulder problem, and watch people try it.'},
  loweryf: {n:'Lower Yosemite Fall loop', a:'valley', h:1, tags:['walks'], ll:[-119.5936,37.7457], d:'An easy 1-mile loop to the foot of the falls; in a cold snap an ice cone builds at the base. Free.'},
- sentinel: {n:'Sentinel Bridge at sunset', a:'valley', h:0.5, rank:1, tags:['views'], after:16.5, ll:[-119.5897,37.7434], d:'Half Dome turning pink above the Merced. Be there half an hour before sunset.'},
+ sentinel: {n:'Sentinel Bridge at sunset', a:'valley', h:0.5, rank:1, tags:['views'], sun:-0.6, ll:[-119.5897,37.7434], d:'Half Dome turning pink above the Merced. Be there half an hour before sunset.'},
  campdinner: {n:'Dinner + s’mores by the fire', a:'valley', h:1, rank:1, tags:['camp','food'], after:18, ll:[-119.6016,37.7423], d:'Cook on a grill grate over the ring, then s’mores.'},
- cooks: {n:'Cook’s Meadow at sunrise', a:'valley', h:1, rank:2, tags:['walks','views'], ll:[-119.5906,37.745], d:'A flat 1-mile loop on boardwalks, with Half Dome one way and Yosemite Falls the other, and almost nobody around.'},
+ cooks: {n:'Cook’s Meadow at sunrise', a:'valley', h:1, rank:2, tags:['walks','views'], rise:-0.1, ll:[-119.5906,37.745], d:'A flat 1-mile loop on boardwalks, with Half Dome one way and Yosemite Falls the other, and almost nobody around.'},
  degnans: {n:'Breakfast at Degnan’s Kitchen', a:'valley', h:0.75, tags:['food'], food:'degnans'},
  c4pack: {sys:1, n:'Pack up camp', a:'valley', h:0.75, ll:[-119.6016,37.7423]},
  tunnelview: {n:'Tunnel View', a:'valley', h:0.5, rank:1, tags:['views'], ll:[-119.6769,37.7156], d:'The classic view of El Capitan, Half Dome and Bridalveil Fall, where Wawona Rd comes out of the tunnel. Free; big lot.'},
@@ -68,8 +69,8 @@ FOOD: [
 // Book-by checklist. stays:1 stands for the campsite, ticked off in Overview. k shows an item only when that stop is on the plan.
 BOOK: [
  {id:'stays', stays:1, when:'A week out, or on arrival in winter', what:'A Camp 4 site; how to get one is on Overview.'},
- {id:'pass', when:'At the gate', what:'Pay the $35 park entry at the South Entrance: one fee covers the car and everyone in it for 7 days. Cards only, no cash.'},
- {id:'gear', when:'Night before', what:'Pack a sleeping bag, pad, headlamp and warm layers each, plus microspikes for the trail, a grill grate, a lighter and a camp stove.'},
+ {id:'pass', when:'At the gate', what:'Pay the $35 park entry at the South Entrance. One fee covers the car and everyone in it for 7 days. Cards only, no cash.'},
+ {id:'gear', when:'Night before', what:'Pack the camping gear. Each person: sleeping bag, pad, headlamp, warm layers and microspikes for the trail. To share: a grill grate, a lighter and a camp stove.'},
  {id:'firewood', k:'campdinner', when:'On the way', what:'Buy firewood in Oakhurst or at the Village Store. Gathering wood isn’t allowed in the Valley.'}
 ],
 // The default plan: [place you sleep, [stop ids], start hour].

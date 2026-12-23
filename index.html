@@ -59,13 +59,15 @@
 {
   const ids = window.TRIPS || [];
   const want = new URLSearchParams(location.search).get('trip');
-  const id = ids.includes(want) ? want : ids[0];
+  // An old link with a date in its id (morro-bay-2026) still opens that trip.
+  const id = ids.includes(want) ? want : ids.find(t => want && want.startsWith(t + '-')) || ids[0];
   const load = (src, next) => { const s = document.createElement('script'); s.src = src; s.onload = s.onerror = next; document.body.appendChild(s); };
   load('data/' + id + '.js', () => load('app.js'));
+  const name = t => t.replace(/-/g, ' ').replace(/([a-z])(\d)/g, '$1 $2').replace(/\b[a-z]/g, c => c.toUpperCase());   // 'yosemite-camp4' → 'Yosemite Camp 4'
   const pick = document.getElementById('tripPick');
   if (ids.length > 1) {
     pick.hidden = false;
-    pick.innerHTML = ids.map(t => '<option' + (t === id ? ' selected' : '') + '>' + t + '</option>').join('');
+    pick.innerHTML = ids.map(t => '<option value="' + t + '"' + (t === id ? ' selected' : '') + '>' + name(t) + '</option>').join('');
     pick.onchange = () => { location.search = '?trip=' + pick.value; };
   }
 }
